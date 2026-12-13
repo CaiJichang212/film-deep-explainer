@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -38,12 +39,15 @@ PACKAGING_SLOW_PREFIXES = (
 
 HOOK_SIGNAL_RE = re.compile(
     r"(?:\d|[？！?!：:《》]|为什么|为何|居然|竟然|真身|真相|背后|隐藏|细思极恐|"
-    r"漏洞|拆穿|骗局|铁证|反转|秘密|危机|崩盘|暴跌|暴涨|亿|万|倍|年|死|杀|案|谜|谁|到底)"
+    r"漏洞|拆穿|骗局|铁证|反转|秘密|危机|崩盘|暴跌|暴涨|亿|倍|死|杀|案|谜|谁|到底)"
 )
 
-PUNCT_STRIP_RE = re.compile(r"[\s，。；！？、：:,.!?《》「」『』\"\"''—\-()（）]+")
+PUNCT_STRIP_RE = re.compile(r"[\s，。；！？、：:,.!?《》「」『』\"'“”‘’—\-()（）]+")
 DIGIT_RUN_RE = re.compile(r"\d+")
-COLLOQUIAL_THOUSAND_YEAR_RE = re.compile(r"[一两二]千[^\s，。；！？、]*年")
+COLLOQUIAL_THOUSAND_YEAR_RE = re.compile(
+    r"[一两二]千(?:零?[零〇一二三四五六七八九十]{1,3}年|年(?![前后间来]|以[前后来]|之[前后间]))"
+)
+BEAT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 WORK_TITLE_RE = re.compile(r"《([^》]+)》")
 
 _DIGIT_TO_CN = str.maketrans("0123456789", "零一二三四五六七八九")
@@ -289,6 +293,72 @@ def _non_ws_len(text: str) -> int:
     return len(re.sub(r"\s+", "", text))
 
 
+def _coerce_int(
+    value: Any,
+    default: int,
+    field: str,
+    location: str,
+    errors: List[Dict[str, Any]],
+    rule: str,
+    min_value: Optional[int] = None,
+) -> int:
+    """Safely validate and coerce an integer schema field, recording a schema error on failure."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        errors.append(
+            {
+                "layer": "schema",
+                "rule": rule,
+                "location": location,
+                "message": f"Invalid {field} {value!r} at {location}; expected integer.",
+            }
+        )
+        return default
+    if min_value is not None and value < min_value:
+        errors.append(
+            {
+                "layer": "schema",
+                "rule": rule,
+                "location": location,
+                "message": f"Invalid {field} {value} at {location}; must be >= {min_value}.",
+            }
+        )
+        return default
+    return value
+
+
+def _coerce_positive_float(
+    value: Any,
+    default: float,
+    field: str,
+    location: str,
+    errors: List[Dict[str, Any]],
+    rule: str,
+) -> float:
+    """Safely validate a positive finite number schema field, recording a schema error on failure."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        errors.append(
+            {
+                "layer": "schema",
+                "rule": rule,
+                "location": location,
+                "message": f"Invalid {field} {value!r} at {location}; expected positive number.",
+            }
+        )
+        return default
+    fval = float(value)
+    if not math.isfinite(fval) or fval <= 0:
+        errors.append(
+            {
+                "layer": "schema",
+                "rule": rule,
+                "location": location,
+                "message": f"Invalid {field} {value!r} at {location}; must be a finite number > 0.",
+            }
+        )
+        return default
+    return fval
+
+
 def audit_beats(
     project_dir: Path,
     beats_path: Optional[Path] = None,
@@ -296,6 +366,7 @@ def audit_beats(
     dry_run: bool = False,
 ) -> Dict[str, Any]:
     """Run schema, Layer A universal TTS/hook checks, and Layer B manifest checks on narration_beats.json."""
+    del dry_run  # Unused compatibility parameter; audit_beats never performs TTS synthesis.
     resolved_beats = beats_path or (project_dir / "content" / "narration_beats.json")
     if not resolved_beats.exists():
         raise FileNotFoundError(f"Beats file not found: {resolved_beats}")
@@ -304,22 +375,85 @@ def audit_beats(
     manifest, resolved_manifest = load_manifest(project_dir=project_dir, manifest_path=manifest_path)
 
     errors: List[Dict[str, Any]] = []
+    if not isinstance(data, dict):
+        errors.append(
+            {
+                "layer": "schema",
+                "rule": "beats_root_object",
+                "location": "root",
+                "message": f"narration_beats.json root must be a JSON object, got {type(data).__name__}.",
+            }
+        )
+        return {
+            "ok": False,
+            "beats_path": str(resolved_beats),
+            "manifest_path": str(resolved_manifest) if resolved_manifest else None,
+            "title": "",
+            "voiceEngine": "mimo_tts",
+            "voiceName": "白桦",
+            "voiceRate": 1.2,
+            "total_beats": 0,
+            "total_chars": 0,
+            "estimated_seconds": 0.0,
+            "estimated_minutes": 0.0,
+            "per_act": [],
+            "errors": errors,
+        }
+
     beats = data.get("beats")
     if not isinstance(beats, list) or not beats:
         errors.append({"layer": "schema", "rule": "beats_non_empty", "location": "beats", "message": "No beats found in narration_beats.json."})
         beats = []
 
-    acts = data.get("acts") or []
-    act_stats: Dict[str, Dict[str, Any]] = {}
-    for act in acts:
-        if isinstance(act, dict) and act.get("act"):
-            act_stats[str(act["act"])] = {
-                "actIndex": int(act.get("actIndex", len(act_stats))),
-                "title": str(act.get("title", "")),
-                "beats": 0,
-                "chars": 0,
-                "pauseMs": 0,
+    raw_acts = data.get("acts")
+    acts: List[Any] = []
+    if raw_acts is None:
+        acts = []
+    elif not isinstance(raw_acts, list):
+        errors.append(
+            {
+                "layer": "schema",
+                "rule": "acts_list",
+                "location": "acts",
+                "message": f"'acts' must be a list, got {type(raw_acts).__name__}.",
             }
+        )
+    else:
+        acts = raw_acts
+
+    act_stats: Dict[str, Dict[str, Any]] = {}
+    for act_idx, act in enumerate(acts):
+        if not isinstance(act, dict):
+            errors.append(
+                {
+                    "layer": "schema",
+                    "rule": "act_object",
+                    "location": f"acts[{act_idx}]",
+                    "message": "Act entry must be an object.",
+                }
+            )
+            continue
+        act_name = str(act.get("act") or "").strip()
+        if not act_name:
+            continue
+        if "actIndex" in act:
+            act_index = _coerce_int(
+                act["actIndex"],
+                default=len(act_stats),
+                field="actIndex",
+                location=act_name,
+                errors=errors,
+                rule="invalid_act_index",
+            )
+        else:
+            act_index = len(act_stats)
+        act_stats[act_name] = {
+            "actIndex": act_index,
+            "title": str(act.get("title", "")),
+            "beats": 0,
+            "chars": 0,
+            "pauseMs": 0,
+        }
 
     seen_ids: Set[str] = set()
     total_chars = 0
@@ -332,17 +466,52 @@ def audit_beats(
         if not isinstance(beat, dict):
             errors.append({"layer": "schema", "rule": "beat_object", "location": f"beats[{idx}]", "message": "Beat entry must be an object."})
             continue
-        bid = str(beat.get("id") or "").strip()
-        if not bid:
+        raw_id = beat.get("id")
+        if not isinstance(raw_id, str) or not raw_id.strip():
             errors.append({"layer": "schema", "rule": "beat_id", "location": f"beats[{idx}]", "message": "Missing beat id."})
             bid = f"beats[{idx}]"
-        elif bid in seen_ids:
-            errors.append({"layer": "schema", "rule": "unique_beat_id", "location": bid, "message": f"Duplicate beat id: {bid}."})
+        else:
+            bid = raw_id
+            if not BEAT_ID_RE.match(bid):
+                errors.append(
+                    {
+                        "layer": "schema",
+                        "rule": "beat_id_format",
+                        "location": bid,
+                        "message": f"Invalid beat id {bid!r}; must match ^[A-Za-z0-9_-]+$.",
+                    }
+                )
+            if bid in seen_ids:
+                errors.append({"layer": "schema", "rule": "unique_beat_id", "location": bid, "message": f"Duplicate beat id: {bid}."})
         seen_ids.add(bid)
 
         act_id = str(beat.get("act") or "").strip()
         if not act_id:
             errors.append({"layer": "schema", "rule": "beat_act", "location": bid, "message": f"Beat {bid} missing 'act'."})
+
+        if "pauseAfterMs" in beat:
+            pause_ms = _coerce_int(
+                beat["pauseAfterMs"],
+                default=320,
+                field="pauseAfterMs",
+                location=bid,
+                errors=errors,
+                rule="invalid_pause_after_ms",
+                min_value=0,
+            )
+        else:
+            pause_ms = 320
+
+        beat_act_index: Optional[int] = None
+        if "actIndex" in beat:
+            beat_act_index = _coerce_int(
+                beat["actIndex"],
+                default=len(act_stats),
+                field="actIndex",
+                location=bid,
+                errors=errors,
+                rule="invalid_act_index",
+            )
 
         text = str(beat.get("narration") or "").strip()
         if not text:
@@ -423,21 +592,31 @@ def audit_beats(
 
         chars = _non_ws_len(text)
         total_chars += chars
-        st = act_stats.setdefault(
-            act_id or "unknown",
-            {
-                "actIndex": int(beat.get("actIndex", len(act_stats))),
+        act_key = act_id or "unknown"
+        if act_key not in act_stats:
+            act_stats[act_key] = {
+                "actIndex": beat_act_index if beat_act_index is not None else len(act_stats),
                 "title": str(beat.get("chapterLabel") or act_id),
                 "beats": 0,
                 "chars": 0,
                 "pauseMs": 0,
-            },
-        )
+            }
+        st = act_stats[act_key]
         st["beats"] += 1
         st["chars"] += chars
-        st["pauseMs"] += int(beat.get("pauseAfterMs", 320))
+        st["pauseMs"] += pause_ms
 
-    voice_rate = float(data.get("voiceRate", 1.2))
+    if "voiceRate" in data:
+        voice_rate = _coerce_positive_float(
+            data["voiceRate"],
+            default=1.2,
+            field="voiceRate",
+            location="voiceRate",
+            errors=errors,
+            rule="invalid_voice_rate",
+        )
+    else:
+        voice_rate = 1.2
     chars_per_sec = 4.4 * voice_rate
     per_act: List[Dict[str, Any]] = []
     total_pause_ms = 0
@@ -460,7 +639,6 @@ def audit_beats(
 
     return {
         "ok": len(errors) == 0,
-        "dry_run": dry_run,
         "beats_path": str(resolved_beats),
         "manifest_path": str(resolved_manifest) if resolved_manifest else None,
         "title": data.get("title", ""),
@@ -493,7 +671,11 @@ def register_subparsers(subparsers: argparse._SubParsersAction[argparse.Argument
     p_audit.add_argument("--project", required=True, help="Project directory")
     p_audit.add_argument("--beats", default=None, help="Optional custom path to narration_beats.json")
     p_audit.add_argument("--manifest", default=None, help="Optional custom path to project_manifest.json")
-    p_audit.add_argument("--dry-run", action="store_true", help="Include runtime estimate without TTS synthesis")
+    p_audit.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Compatibility no-op flag (audit-beats never runs TTS synthesis)",
+    )
     p_audit.add_argument("--json", action="store_true", help="Output JSON result")
 
 
@@ -520,7 +702,6 @@ def handle_command(args: argparse.Namespace) -> int:
             Path(args.project).resolve(),
             beats_path=Path(args.beats).resolve() if args.beats else None,
             manifest_path=Path(args.manifest).resolve() if args.manifest else None,
-            dry_run=args.dry_run,
         )
         if args.json:
             print(json.dumps(res, ensure_ascii=False, indent=2))

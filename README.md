@@ -43,10 +43,10 @@
 <a id="features"></a>
 ## ✨ 核心特性
 
-- **⚡ 100% 独立开源 & 零第三方 Python 依赖**：核心 CLI (`plot-explainer`) 完全基于 Python 3.11+ 标准库与本地 `ffmpeg`/`ffprobe` 构建，自带 `pyproject.toml`、`config/mimo_tts.env.example` 与 `config/voice_config.toml.example`，开箱即用，无外部仓库耦合。
+- **⚡ 100% 独立开源 & 核心零第三方 Python 依赖**：核心 CLI (`plot-explainer`) 完全基于 Python 3.11+ 标准库与本地 `ffmpeg`/`ffprobe` 构建，自带 `pyproject.toml`、`config/mimo_tts.env.example` 与 `config/voice_config.toml.example`，开箱即用（仅在无 MiMo Key 走 `edge_tts` 回退时需按需安装外部 `edge-tts` 包）。
 - **🎯 声明式跨层清单 (`content/project_manifest.json`)**：按具体作品配置 `canonical_work_title`、`whitelisted_assets`、`forbidden_assets`、`forbidden_terms`、`unified_tokens` 与 `institution_qualifier_rules`；同一份清单同时约束分拍讲稿（`audit-beats`）与 JSX/TS 源码（`lint-tsx`）。
-- **📐 音频优先单向锁帧 & 1920×1080 三区安全几何**：先合成音频并用 `ffprobe` 实测毫秒时长生成 `timeline.generated.ts`，再由 `Root.tsx` 动态绑定帧数，实现音画字幕零漂移；严格锁定顶部 `78px` 进度条、中部 `1824×825px` 舞台与底部 `150px` 中文字幕安全区。
-- **🔧 沉淀 19 类实战排雷与静态门禁 (`lint-tsx`)**：`0.1s` 拦截早期 `return` 后的 React Hooks 顺序崩溃、`*Billion` 字符串拼接错位、未夹紧 `interpolate`、CSS `transform`/`transition`、硬编码 `durationInFrames` 与外部网络请求。
+- **📐 音频优先单向锁帧 & 1920×1080 三区安全几何**：先合成音频并用 `ffprobe` 实测毫秒时长生成 `timeline.generated.ts`，再由 `Root.tsx` 动态绑定帧数（`ExplainerMaster` 按 `TIMELINE_ACTS` 映射 `ACT_SCENE_COMPONENTS`），实现音画字幕零漂移；严格锁定顶部 `78px` 进度条、中部 `1824×825px` 舞台与底部 `150px` 中文字幕安全区。
+- **🔧 19 项排雷手册 + 16 规则静态门禁 (`lint-tsx`)**：`0.1s` 拦截早期 `return` 后的 React Hooks 顺序崩溃、`*Billion` 字符串拼接错位、未夹紧 `interpolate`、禁用 CSS `transform:`/`transition:`/`@keyframes`（改用独立 `scale`/`translate`/`rotate` 属性及 `scale` 上的 `output: 'perceptual-scale'`）、3-way 白名单失同步、硬编码 `durationInFrames` 与外部网络请求。
 - **🚀 7 个量化排版基准 + Apple Silicon Metal 导出**：内置 `EvidencePlate`、`OrgChartTree`、`CalloutRing`、`ScrimBackdropImg`、`BeatAudioTracks` 与 `CoverThumbnail`（16:9 / 4:3）；导出前强制 30 帧 `ffprobe` 探针校验 `yuv420p`，默认 `--gl=angle` 硬件加速光栅化。
 - **📦 4 个专职子代理 & 多技能协同**：内置 `explainer-fact-analyst`、`explainer-packager`、`explainer-beat-architect` 与 `explainer-visual-qa`，原生协同 `remotion-skills`、`douban-character-kit`、`byted-web-search`、`project-relay` 与 `/swarm`。
 
@@ -73,7 +73,7 @@ flowchart LR
 | 维度 / 痛点场景 | 手工无插件流程 | `film-deep-explainer v1.0` |
 | :--- | :--- | :--- |
 | **Apple Silicon 2K/4K 渲染** | 默认 CPU `swiftshader` 占总耗时 `93.4%`，尾部遥测超时挂起 `37s`，小数缩放易现奇数像素 `yuv420p` 报错 | 内置 `setDisableTelemetry(true)` + 30 帧 `ffprobe` 探针 + `--gl=angle` Metal GPU 预设 + `useMemo` 预编译字幕高亮（**光栅化提速 2×–2.5×，省去 37s 空等**） |
-| **React Hooks 与跨层术语门禁** | 单帧抽检易漏过 `early return` 后置 `useMemo` 跨阶段播放崩溃及 JSX 术语漂移 | `lint-tsx`（`<0.1s` 静态拦截 8 类缺陷）+ `sample-qa-frames --include-phase-edges` 跨相位临界帧必测 |
+| **React Hooks 与跨层术语门禁** | 单帧抽检易漏过 `early return` 后置 `useMemo` 跨阶段播放崩溃及 JSX 术语漂移 | `lint-tsx`（`<0.1s` 静态拦截 16 条 TSX/清单/资产规则，对应 19 项排雷手册）+ `sample-qa-frames --include-phase-edges` 跨相位临界帧必测 |
 | **音画字幕零漂移与 TTS 读音** | 先写死帧数再配音易漂移，阿拉伯年份误读为“一千九百九十五”，短句尾段易出 `0ms` 字幕 | `build-audio` 口播逐位中文与屏幕阿拉伯字幕双轨解耦 + `ffprobe` 毫秒锁帧（音画误差 `<=0.015s`）+ 尾段时长余量保护 |
 | **沙箱兼容与工程初始化** | 跨目录 `.venv` 触发沙箱拦截，`npx create-video` 中文路径与 `npm 11 EALLOWSCRIPTS` 报错 | Python 3.11+ 纯标准库零依赖 CLI + `_worker_tools.py` 沙箱免审校验 + 离线 `.tmpl` 硬化模板秒级展开 |
 
@@ -102,8 +102,8 @@ flowchart LR
 ## 🚀 快速开始
 
 ### 1. 环境准备
-- **Python 3.11+**（纯标准库即可运行 CLI；开发测试可选 `pytest`）
-- **Node.js 22+** & **npm**（运行 Remotion 4.x 项目与 `--experimental-strip-types` 数据校验）
+- **Python 3.11+**（核心 CLI 纯标准库运行；`bin/plot-explainer` 启动自动校验版本；测试使用内置 `unittest`；若使用 `edge_tts` 回退需额外安装 `pip install edge-tts`）
+- **Node.js >= 22.13** & **npm**（匹配 `package.json` `engines.node`，运行 Remotion 4.x 与 `--experimental-strip-types` 数据校验）
 - **FFmpeg / ffprobe**（`brew install ffmpeg`）
 
 ### 2. 安装插件与短命令启动器
@@ -113,9 +113,10 @@ flowchart LR
 git clone https://github.com/CaiJichang212/film-deep-explainer.git ~/plugins/film-deep-explainer
 ln -sfn ~/plugins/film-deep-explainer ~/.gemini/config/plugins/film-deep-explainer
 
-# 2) （推荐）软链接短命令启动器，一次授权全局复用
+# 2) （推荐）软链接短命令启动器，一次授权全局复用；未配置时可直接调用 <plugin_dir>/bin/plot-explainer
 mkdir -p ~/.local/bin
 ln -sfn ~/plugins/film-deep-explainer/bin/plot-explainer ~/.local/bin/plot-explainer
+command -v plot-explainer || echo "Use ~/.gemini/config/plugins/film-deep-explainer/bin/plot-explainer"
 ```
 
 ### 3. 在 Antigravity 中直接对话触发
@@ -136,9 +137,12 @@ plot-explainer verify-data --project "/path/to/my-explainer"
 plot-explainer lint-packaging --title "示例标题" --cover-text "核心悬念" --manifest "/path/to/my-explainer/content/project_manifest.json"
 plot-explainer audit-beats --project "/path/to/my-explainer" --dry-run --json
 
-# 3) 合成音频生成时间轴 → 静态门禁 → 采样抽帧 → 导出成片
+# 3) 安装前端依赖 → 合成音频生成时间轴 → 静态/类型门禁 → 采样抽帧 → 导出成片
+(cd "/path/to/my-explainer" && npm i)
 plot-explainer build-audio --project "/path/to/my-explainer" --workers 6
 plot-explainer lint-tsx --project "/path/to/my-explainer" --json
+(cd "/path/to/my-explainer" && npx --no-install tsc --noEmit)
+# render-qa 省略 --frames 时会自动按 per_act=3 + 相位边缘采样；如需自定义可传入 sample-qa-frames 的 CSV：
 plot-explainer render-qa --project "/path/to/my-explainer" --out "/path/to/my-explainer/out/qa-frames"
 plot-explainer render-final --project "/path/to/my-explainer" --preset 2k --out "/path/to/my-explainer/out/final_2k.mp4"
 ```
@@ -154,10 +158,11 @@ plot-explainer render-final --project "/path/to/my-explainer" --preset 2k --out 
    ```bash
    cp config/mimo_tts.env.example config/mimo_tts.env
    chmod 600 config/mimo_tts.env
-   # 编辑 config/mimo_tts.env 填入你的 MIMO_SPEECH_API_KEY
+   # 编辑 config/mimo_tts.env 填入你的 MIMO_TTS_API_KEY（或兼容键 MIMO_SPEECH_API_KEY）
    ```
-2. **自定义音色与语速**（可选）：复制 `config/voice_config.toml.example` 到 `config/voice_config.toml` 或 `~/.gemini/config/film-deep-explainer/voice_config.toml` 调整 `voice_name`、`rate` 与 `pitch`。
-3. **零配置回退**：若未设置 MiMo API Key，系统自动回退至 `edge_tts`（默认 `zh-CN-YunxiNeural`）。
+   环境变量键优先级为 `MIMO_TTS_API_KEY > MIMO_SPEECH_API_KEY`（发现顺序：显式 `--mimo-env`/`MIMO_ENV_FILE` → 插件 `config/mimo_tts.env` → 插件 `config/voice_config.toml` → `~/.gemini/config/film-deep-explainer/voice_config.toml` → `~/.config/film-deep-explainer/mimo_tts.env` → 进程环境变量）。
+2. **自定义音色、语速与音调**（可选）：复制 `config/voice_config.toml.example` 到 `config/voice_config.toml` 或 `~/.gemini/config/film-deep-explainer/voice_config.toml` 调整 `voice_name`、`rate` 与 `pitch`（`edge_tts` 与 `mimo_tts` 双引擎均已实现 `pitch` 变调支持）。若在 `[engines.mimo_tts.options].api_key` 中配置密钥，`voice-config` 同样会通过 `redact_secret` 脱敏。
+3. **无密钥 Edge TTS 回退**：若未设置 MiMo API Key，系统自动回退至 `edge_tts`（默认 `zh-CN-YunxiNeural`），需本地已安装可选外部包 `edge-tts`（`pip install edge-tts`）且在缓存未命中时联网。
 4. **跨项目缓存复用（可选）**：`build-audio --tts-cache-dir <dir>` 兼容标准 SHA-256 `.tts_cache` 目录布局（`sha256(provider|voice|speed|pitch|text)` 及 `tts_raw_unscaled` 标记），可在修订或同系列项目间秒级复用语音。
 5. **脱敏检查当前配置**：
    ```bash
@@ -172,22 +177,22 @@ plot-explainer render-final --project "/path/to/my-explainer" --preset 2k --out 
 <details>
 <summary><strong>点击展开：`plot-explainer` 完整子命令与参数说明</strong></summary>
 
-| 子命令 | 关键参数 | 说明 |
+| 子命令 | 关键参数与默认值 | 说明 |
 | :--- | :--- | :--- |
-| `init-project` | `--dir <dir>` `--slug <ascii>` `[--title <t>]` `[--work-title <w>]` | 展开 `.tmpl` Remotion 4.x 脚手架并初始化标准目录 |
-| `init-manifest` | `--project <dir>` `[--work-title <w>]` `[--slug <ascii>]` | 生成 `content/project_manifest.json` 声明式规范清单 |
-| `emit-worker-tools` | `--project <dir>` | 向项目写入纯 stdlib `_worker_tools.py`，供子代理沙盒零审批校验 |
-| `voice-config` | `[--project <dir>]` `[--mimo-env <path>]` `[--json]` | 解析语音配置链路并脱敏打印结果 |
-| `prep-assets` | `--project <dir>` `[--recipe <json>]` `[--register-only <names...>]` | 备份原图至 `out/originals-backup/`、FFmpeg 裁切增强、`struct` 检尺寸并原子更新白名单 |
-| `verify-data` | `--project <dir>` `[--file <ts_path>]` | 禁用 `*Billion`/`*Million` 字段，并通过 Node `--experimental-strip-types` 验算 `TOTALS` |
+| `init-project` | `--dir\|--project <dir>` `--slug <ascii>` `[--title <t>]` `[--work-title <w>]` `[--force]` `[--force-all]` | 展开 `.tmpl` Remotion 4.x 脚手架；`--force` 跳过 `content/` 与 `src/components/scenes/`，除非加 `--force-all` |
+| `init-manifest` | `--project <dir>` `[--work-title <w>]` `[--slug <ascii>]` `[--force]` | 生成 `content/project_manifest.json` 声明式规范清单 |
+| `emit-worker-tools` | `--project <dir>` `[--out <path>]` `[--json]` | 向项目写入内嵌插件路径的纯 stdlib `_worker_tools.py`（默认 `<project>/_worker_tools.py`） |
+| `voice-config` | `[--project <dir>]` `[--mimo-env <path>]` `[--json]` | 解析语音配置链路并脱敏打印结果（同时脱敏 `.env` 与 TOML `api_key`） |
+| `prep-assets` | `--project <dir>` `[--recipe <json>]` `[--register-only <names...>]` `[--contact-sheet]` `[--json]` | 备份原图至 `out/originals-backup/`、FFmpeg 裁切增强、`struct` 检尺寸并原子更新白名单 |
+| `verify-data` | `--project <dir>` `[--file <ts_path>]` `[--strict]` `[--json]` | 禁用 `*Billion`/`*Million` 字段，并通过 Node `--experimental-strip-types` 验算 `TOTALS`（`--strict` 在缺数据时报错） |
 | `lint-packaging` | `--title <t>` `--cover-text <c>` `[--manifest <p>]` `[--json]` | 校验标题 `<=40` 字、前 15 字钩子、封面 `<=15` 字、2-gram 重合率 `<=45%` 与禁词 |
-| `audit-beats` | `--project <dir>` `[--beats <p>]` `[--manifest <p>]` `[--dry-run]` `[--json]` | 校验清单红线、TTS 数字规范、白名单引用与分幕时长估算 |
-| `build-audio` | `--project <dir>` `[--beats <p>]` `[--tts-cache-dir <d>]` `[--workers 6]` `[--dry-run]` | 并发合成语音、`ffprobe` 测时、响度门禁并生成 `captions.json` 与 `timeline.generated.ts` |
-| `lint-tsx` | `--project <dir>` `[--manifest <p>]` `[--json]` | 静态扫描 Hooks 顺序、跨层清单红线、单位拼接、硬编码帧数与外网请求 |
-| `sample-qa-frames` | `--project <dir>` `[--per-act 3]` `[--include-phase-edges]` | 计算每幕相位边缘与 55% 字幕窗口的采样帧号 |
-| `render-qa` | `--project <dir>` `[--out <dir>]` `[--frames <csv>]` | 执行 `tsc` + `lint-tsx` 后批量导出关键帧 PNG 与 `CoverThumbnail` |
-| `render-final` | `--project <dir>` `[--preset 1080p\|2k\|4k]` `[--out <mp4>]` `[--probe-only]` | 先跑 30 帧探针校验 `yuv420p`，再以 `--gl=angle` 渲染并执行音画/响度三重终验 |
-| `handoff` | `--project <dir>` `[--phase <p>]` `[--next-cmd <c>]` | 生成 `交接报告-YYYY-MM-DD/` 反偏差双文件与 `run_state.json` |
+| `audit-beats` | `--project <dir>` `[--beats <p>]` `[--manifest <p>]` `[--dry-run]` `[--json]` | 校验清单红线、TTS 数字规范、白名单引用与分幕时长估算（`--dry-run` 为兼容空操作） |
+| `build-audio` | `--project <dir>` `[--beats <p>]` `[--tts-cache-dir <d>]` `[--workers 6]` `[--dry-run]` `[--json]` | 并发合成语音、`ffprobe` 测时、响度门禁并生成 `captions.json` 与 `timeline.generated.ts` |
+| `lint-tsx` | `--project <dir>` `[--manifest <p>]` `[--json]` | 静态扫描 16 条规则（Hooks 顺序、跨层清单红线、3-way 白名单、CSS 动画、硬编码帧数等） |
+| `sample-qa-frames` | `--project <dir>` `[--per-act 3]` `[--include-phase-edges]` `[--json]` | 计算每幕相位边缘与 55% 字幕窗口的采样帧号（默认 `per_act=3`） |
+| `render-qa` | `--project <dir>` `[--out out/qa-frames]` `[--frames <csv>]` `[--json]` | 执行 `npm i` 预检 + `tsc` + `lint-tsx` 后批量导出关键帧 PNG 与 `CoverThumbnail`（省略 `--frames` 时自动采样） |
+| `render-final` | `--project <dir>` `[--preset 1080p\|2k\|4k]` `[--out <mp4>]` `[--probe-only]` `[--json]` | 默认 `preset=1080p`；先跑 30 帧探针校验 `yuv420p`，再以 `--gl=angle` 渲染并执行音画/响度三重终验 |
+| `handoff` | `--project <dir>` `[--phase "阶段交接"]` `[--next-cmd ""]` `[--json]` | 生成 `交接报告-YYYY-MM-DD/` 反偏差双文件与 `run_state.json` |
 
 </details>
 
@@ -206,12 +211,12 @@ film-deep-explainer/
 ├── LICENSE                             # MIT License
 ├── README.md / README_EN.md            # 中英双语开源文档
 ├── assets/logo.svg                     # 256x256 矢量图标
-├── bin/plot-explainer                  # CLI 软链接启动入口
+├── bin/plot-explainer                  # 兼容软链接的 Bash 启动器（内含 Python >= 3.11 校验）
 ├── config/
 │   ├── mimo_tts.env.example            # 独立 MiMo TTS 环境变量模板
-│   └── voice_config.toml.example       # 独立音色与语速模板
+│   └── voice_config.toml.example       # 独立音色、语速与音调模板
 ├── rules/AGENTS.md                     # 常驻精简工程纪律（无 frontmatter，<8 KB）
-├── agents/                             # 4 个专职子代理定义
+├── agents/                             # 4 个专职子代理定义（含 name/description/subagent/mainAgent/tools 元数据）
 │   ├── explainer-fact-analyst.md
 │   ├── explainer-packager.md
 │   ├── explainer-beat-architect.md
@@ -225,8 +230,10 @@ film-deep-explainer/
 │   │   └── remotion-patterns.md        # Connected-Scenes / Hooks / GeoJSON / Metal 渲染模式
 │   ├── scripts/                        # 纯 stdlib CLI 实现模块
 │   └── resources/remotion_scaffold/    # 独立 Remotion 4.x 工程模板（.tmpl + 共享 TSX 组件）
-└── tests/                              # 离线确定性 pytest 单元测试
+└── tests/                              # 离线确定性 unittest 单元测试套件（76 项用例）
 ```
+
+> **子代理 Frontmatter 说明**：`agents/*.md` 声明了 `name`、`description`、`subagent: true`、`mainAgent: false` 与 `tools`（使用原生工具名 `read_file`、`write_file`、`edit_file`、`run_command`、`search_web`）；其中 `subagent`、`mainAgent`、`tools` 为 Antigravity 插件子代理约定字段（由宿主运行时按约定解析）。
 
 </details>
 
@@ -237,7 +244,7 @@ film-deep-explainer/
 
 | 版本 | 核心里程碑 |
 | :--- | :--- |
-| **`v1.0`** | **首个完整正式版（`v1.0.0`）**：7 阶段标准化工作流、14 子命令纯标准库 `plot-explainer` CLI、声明式 `project_manifest.json` 跨层同步门禁、26 文件 Remotion 4.x 三区安全画布模板、11 条通用影视科普准则、4 个专职子代理与 12 项离线回归单测。 |
+| **`v1.0`** | **首个完整正式版（`v1.0.0`）**：7 阶段标准化工作流、14 子命令纯标准库 `plot-explainer` CLI、声明式 `project_manifest.json` 跨层同步门禁（`lint-tsx` 16 规则）、26 文件 Remotion 4.x 三区安全画布模板、11 条通用影视科普准则、4 个专职子代理与 76 项离线确定性 `unittest` 单元测试。 |
 
 ---
 

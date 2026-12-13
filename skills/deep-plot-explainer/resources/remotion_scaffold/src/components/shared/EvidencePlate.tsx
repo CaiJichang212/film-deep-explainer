@@ -135,7 +135,7 @@ export const EvidencePlate: React.FC<EvidencePlateProps> = ({
           <span
             style={{
               fontFamily: FONT_MONO,
-              fontSize: 13,
+              fontSize: 14,
               color: PALETTE.inkSoft,
               flexShrink: 0,
               whiteSpace: 'nowrap',

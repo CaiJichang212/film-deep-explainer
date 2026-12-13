@@ -69,6 +69,40 @@ const compileSegments = (
 
 const captionCacheKey = (c: TimelineCaption): string => `${c.beatId}:${c.startMs}`;
 
+const findActiveCaption = (
+  sortedCaptions: readonly TimelineCaption[],
+  currentMs: number,
+): TimelineCaption | undefined => {
+  let lo = 0;
+  let hi = sortedCaptions.length - 1;
+  let candidateIdx = -1;
+
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sortedCaptions[mid].startMs <= currentMs) {
+      candidateIdx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  if (candidateIdx < 0) {
+    return undefined;
+  }
+
+  const candidate = sortedCaptions[candidateIdx];
+  if (currentMs < candidate.endMs) {
+    return candidate;
+  }
+  for (let i = candidateIdx - 1; i >= 0 && sortedCaptions[i].startMs === candidate.startMs; i--) {
+    if (currentMs < sortedCaptions[i].endMs) {
+      return sortedCaptions[i];
+    }
+  }
+  return undefined;
+};
+
 export const SubtitleOverlay: React.FC<{
   readonly captions: readonly TimelineCaption[];
   readonly beats: readonly TimelineBeat[];
@@ -77,26 +111,26 @@ export const SubtitleOverlay: React.FC<{
 }> = ({ captions, beats, msOffset = 0, alertKeywords = DEFAULT_ALERT_KEYWORDS }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const alertKeywordsKey = alertKeywords.join('\0');
 
-  const precompiledMap = useMemo(() => {
+  const { sortedCaptions, precompiledMap } = useMemo(() => {
     const beatById = new Map<string, TimelineBeat>();
     for (const beat of beats) {
       beatById.set(beat.id, beat);
     }
-    const alertSet = new Set(alertKeywords);
+    const alertSet = new Set(alertKeywordsKey ? alertKeywordsKey.split('\0') : []);
+    const sorted = [...captions].sort((a, b) => a.startMs - b.startMs);
     const map = new Map<string, readonly HighlightSegment[]>();
-    for (const caption of captions) {
+    for (const caption of sorted) {
       const beat = beatById.get(caption.beatId);
       const terms = beat?.highlightTerms ?? [];
       map.set(captionCacheKey(caption), compileSegments(caption.text, terms, alertSet));
     }
-    return map;
-  }, [captions, beats, alertKeywords]);
+    return { sortedCaptions: sorted, precompiledMap: map };
+  }, [captions, beats, alertKeywordsKey]);
 
   const currentMs = (frame / fps) * 1000 + msOffset;
-  const activeCaption = captions.find(
-    (c) => currentMs >= c.startMs && currentMs < c.endMs,
-  );
+  const activeCaption = findActiveCaption(sortedCaptions, currentMs);
   if (!activeCaption) {
     return null;
   }
@@ -128,18 +162,24 @@ export const SubtitleOverlay: React.FC<{
           border: '1.5px solid rgba(244, 185, 66, 0.42)',
           borderRadius: 14,
           padding: '14px 38px',
+          boxSizing: 'border-box',
           boxShadow: '0 10px 30px rgba(0, 0, 0, 0.72)',
           textAlign: 'center',
+          overflow: 'hidden',
         }}
       >
         <span
           style={{
+            display: 'block',
             fontFamily: FONT_SANS,
             fontSize: 44,
             fontWeight: 700,
             lineHeight: 1.28,
             letterSpacing: 0.6,
             color: '#FFFFFF',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
           }}
         >
           {segments.map((seg, idx) =>

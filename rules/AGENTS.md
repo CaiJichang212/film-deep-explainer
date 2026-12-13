@@ -12,19 +12,19 @@
 
 3. **Remotion & Data Determinism**:
    - All React hooks (`useCurrentFrame`, `useMemo`, `useState`, `useVideoConfig`) MUST execute unconditionally **before** any early `if (op <= 0) return null;` in every component.
-   - Drive motion exclusively via `useCurrentFrame()` and clamped `interpolate(..., { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })` with `output: 'perceptual-scale'` on scale; never use CSS `transform`, `transition`, `@keyframes`, or runtime `http(s)://` fetches.
+   - Drive motion exclusively via `useCurrentFrame()` and clamped `interpolate(..., { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })` using separate CSS `scale` / `translate` / `rotate` style props (with `output: 'perceptual-scale'` on `scale`, checked by `lint-tsx`); CSS `transform:`, `transition:`, `@keyframes`, and runtime `http(s)://` fetches are banned.
    - Never name CJK numeric fields `*Billion` or `*Million` in `VERIFIED_FACTS` or use `${val}0 亿/万` string concatenation; store native Chinese units (`*Yi`, `*Wan`) or pre-formatted strings verified by `plot-explainer verify-data`.
 
 4. **Standalone Audio & Credential Hygiene**:
-   - Use standalone `config/mimo_tts.env` (copied from `config/mimo_tts.env.example`) and `config/voice_config.toml`, with automatic zero-config `edge_tts` fallback when no MiMo key is present. Never echo, print, or log raw API keys; inspect config only via `plot-explainer voice-config`.
-   - Keep `narration` TTS input free of Arabic digits (`\d+`) and colloquial `[一两二]千.*年` phrasings; convert numbers/dates to Arabic digits only in visual `Caption[]` output.
+   - Use standalone `config/mimo_tts.env` (copied from `config/mimo_tts.env.example`, key precedence `MIMO_TTS_API_KEY > MIMO_SPEECH_API_KEY`) and `config/voice_config.toml` (`[default] pitch` supported on both engines), with automatic zero-config `edge_tts` fallback (requires optional `edge-tts` package + network on cache miss) when no MiMo key is present. Never echo, print, or log raw API keys; inspect config only via `plot-explainer voice-config` (masks keys from both `.env` and TOML `engines.mimo_tts.options.api_key`).
+   - Keep `narration` TTS input free of Arabic digits (`\d+`) and colloquial thousand-style year phrasings (e.g. `两千年`, `两千零一年`, while allowing durations like `两千多年` or `一千年前`); convert numbers/dates to Arabic digits only in visual `Caption[]` output.
 
 5. **Sandbox Execution Split & CJK Shell Safety**:
-   - Run Tier-1/local commands inside the standard sandbox (`BypassSandbox: false`): `plot-explainer` (`init-manifest`, `init-project`, `emit-worker-tools`, `voice-config`, `prep-assets`, `verify-data`, `lint-packaging`, `audit-beats`, `lint-tsx`, `sample-qa-frames`, `handoff`), `<project>/_worker_tools.py`, `npx tsc --noEmit`, `ffprobe`, `sips`, and local `ffmpeg`.
+   - Resolve CLI via `command -v plot-explainer` or fallback `<plugin_dir>/bin/plot-explainer`. Run Tier-1/local commands inside the standard sandbox (`BypassSandbox: false`): `plot-explainer` (`init-manifest`, `init-project`, `emit-worker-tools`, `voice-config`, `prep-assets`, `verify-data`, `lint-packaging`, `audit-beats`, `lint-tsx`, `sample-qa-frames`, `handoff`), `<project>/_worker_tools.py`, `npx --no-install tsc --noEmit` (after `npm i`), `ffprobe`, `sips`, and local `ffmpeg`.
    - Run **only** network TTS (`plot-explainer build-audio` on cache miss) and headless Chromium commands (`plot-explainer render-qa`, `plot-explainer render-final`, `npx remotion render/still/studio`) as bare single commands with `BypassSandbox: true` (identical `toolSummary`, never `&&` or `;` chains).
    - Always prefix `ls` on CJK directories with `LC_ALL=en_US.UTF-8`.
 
 6. **Zero-Image Coordinator (`< 90k` Context Budget) & Swarm Discipline**:
    - The Coordinator must NEVER call `read_file` on PNG/JPG frames, contact sheets, plugin source scripts, or >300-line JSON/TS files; keep active context `< 90k` tokens and run `plot-explainer handoff` before `> 80k` bloat or phase transitions.
-   - Delegate all image/crop/frame inspections (`<= 6-8` images per batch) to `explainer-visual-qa` (prefer `Claude Sonnet 5.5` `Low`/`Medium`).
-   - Before parallel `/swarm` scene authoring (disjoint scene files only), run `plot-explainer prep-assets --register-only` in a single writer step so `WHITELIST_ASSETS` is locked prior to fan-out.
+   - Delegate all image/crop/frame inspections (`<= 6-8` images per batch) to `explainer-visual-qa` (use a multimodal-capable model).
+   - Before parallel `/swarm` scene authoring (disjoint scene files only), run `plot-explainer prep-assets --project "<project_dir>" --register-only <asset...>` in a single writer step so `WHITELIST_ASSETS` is locked prior to fan-out.

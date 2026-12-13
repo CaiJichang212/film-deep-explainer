@@ -12,7 +12,8 @@
 
 1. **禁止在被包裹组件中声明 `style`、`width`、`height` Props**：`Interactive.create({ layout: 'absolute-fill' })` 会通过 `Omit<Props, 'style' | 'width' | 'height'>` 注入或管理这些属性。
 2. **统一通过 `standalone` 开关控制 Chrome 挂载**：在 `Master` 中传 `standalone={false}`（由 Master 统一挂载背景、音轨、进度条与字幕），在 `Root.tsx` `<Folder name="Acts">` 中传 `standalone={true}`（由 `StandaloneChrome` 挂载等价偏移后的局部音画层）。
-3. **动态绑定时间轴，零硬编码帧数**：
+3. **多幕映射 `ACT_SCENE_COMPONENTS` 与 `ExplainerMaster`**：新增分幕时必须在 `src/Root.tsx` 的 `ACT_SCENE_COMPONENTS`（类型为 `Record<string, React.ComponentType<SceneComponentProps>>`，`SceneComponentProps` 为 `{ standalone?: boolean; actId?: string }`）注册对应组件。`src/ExplainerMaster.tsx` 在 `<Track name="Acts">` 中遍历 `TIMELINE_ACTS`，将每一幕映射到 `<Sequence from={act.startFrame} durationInFrames={act.durationFrames}><SceneComponent standalone={false} actId={act.act} /></Sequence>`；若 `TIMELINE_ACTS` 为空、场景未注册、或 `timelineHelpers.ts` 中 `getActTimeline(actId)` / `getBeatRange(act, visualCue)` 找不到目标，脚手架会直接抛出显式 `Error` 避免静默渲染错误分幕。
+4. **动态绑定时间轴，零硬编码帧数**：
 
 ```tsx
 // src/Root.tsx — 严禁手写 durationInFrames={24957}
@@ -71,7 +72,7 @@ const Phase2Chart: React.FC<{ start: number; end: number }> = ({ start, end }) =
 
 ## 5. 离线 GeoJSON (`d3-geo`) + `evolvePath()` + Zoom Inset
 
-1. **100% 离线数据**：将简化后的行政区划 GeoJSON 固化为 `src/data/*Geo.ts` TypeScript 常量，禁止运行时请求 Mapbox/远程瓦片或外部字体 CDN。
+1. **100% 离线数据与按需装包**：默认精简脚手架 `package.json.tmpl` 不预装 `d3-geo`；若项目包含地图分幕，先执行 `npm i d3-geo && npm i -D @types/d3-geo`。将简化后的行政区划 GeoJSON 固化为 `src/data/*Geo.ts` TypeScript 常量，禁止运行时请求 Mapbox/远程瓦片或外部字体 CDN。
 2. **密集区放大插图（Zoom Inset）**：当 `>= 3` 个坐标点落在地图总包围盒 `< 5%` 区域内时：
    - 主地图用 `geoMercator().fitExtent([[462, 22], [width - 84, height - 24]], geo)` 为左侧留出固定区域；
    - 左侧渲染独立 `424×336` Zoom Inset 放大视窗；
@@ -82,7 +83,7 @@ const Phase2Chart: React.FC<{ start: number; end: number }> = ({ start, end }) =
 
 ## 6. `ScrimBackdropImg` 与 `@remotion/rough-notation` `CalloutRing`
 
-- **背景图缩放**：使用 `<ScrimBackdropImg>`，内置 `objectFit="cover"`、数字 `scale` 配合 `output: 'perceptual-scale'` 与三段式纵向渐变暗幕（避免 `scale: String(...)` 失去视觉匀速缩放）。
+- **背景图缩放与独立 CSS 变换属性**：Remotion 中禁用 `transform:`、`transition:` 与 `@keyframes`；统一使用独立 CSS `scale` / `translate` / `rotate` 属性并由夹紧的 `interpolate()` 驱动。使用 `<ScrimBackdropImg>`，内置 `objectFit="cover"`、数字 `scale` 配合 `output: 'perceptual-scale'` 与三段式纵向渐变暗幕（若 `scale: interpolate(...)` 遗漏 `output: 'perceptual-scale'`，`lint-tsx` 会发出 `scale_missing_perceptual_scale` 告警）。
 - **手绘圈选**：使用 `<CalloutRing>`，内部使用对象 `padding={{ top: 6, right: 10, bottom: 6, left: 10 }}`，并将悬浮说明胶囊用 `position: 'absolute', top: '100%', left: '50%', translate: '-50% 10px'` 解耦到靶框外部。
 - **盖章动画时机**：`<StampBadge>` 的 `enterFrame` 应设为 `<= phaseStart + 45`，确保在 55% 节拍抽帧检查前已完成 10 帧回弹落稳。
 

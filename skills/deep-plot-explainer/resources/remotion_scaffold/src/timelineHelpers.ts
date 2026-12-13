@@ -20,12 +20,19 @@ export const getActTimeline = (
   readonly beats: readonly LocalBeat[];
   readonly captions: readonly TimelineCaption[];
 } => {
-  const act = TIMELINE_ACTS.find((a) => a.act === actId) ?? TIMELINE_ACTS[0];
+  const act = TIMELINE_ACTS.find((a) => a.act === actId);
+  if (!act) {
+    const available = TIMELINE_ACTS.map((a) => a.act).join(', ') || 'none';
+    throw new Error(`Act "${actId}" not found in TIMELINE_ACTS (available: ${available}).`);
+  }
   const beats: LocalBeat[] = TIMELINE_BEATS.filter((b) => b.act === act.act).map((b) => ({
     ...b,
     localStartFrame: b.startFrame - act.startFrame,
     localEndFrame: b.endFrame - act.startFrame,
   }));
+  if (beats.length === 0) {
+    throw new Error(`No timeline beats found for act "${actId}" in TIMELINE_BEATS.`);
+  }
   const captions = TIMELINE_CAPTIONS.filter((c) => c.act === act.act);
   return { act, beats, captions };
 };
@@ -35,10 +42,24 @@ export const getBeatRange = (
   fromCue: string,
   toCue?: string,
 ): readonly [number, number] => {
-  const startBeat = beats.find((b) => b.visualCue === fromCue) ?? beats[0];
-  const endBeat = toCue
-    ? (beats.find((b) => b.visualCue === toCue) ?? beats[beats.length - 1])
-    : startBeat;
+  if (beats.length === 0) {
+    throw new Error(
+      `Cannot resolve beat range ("${fromCue}"${toCue ? ` -> "${toCue}"` : ''}): beats array is empty.`,
+    );
+  }
+  const startBeat = beats.find((b) => b.visualCue === fromCue);
+  if (!startBeat) {
+    const available = beats.map((b) => b.visualCue).join(', ');
+    throw new Error(`Visual cue "${fromCue}" not found in act beats (available: ${available}).`);
+  }
+  if (!toCue) {
+    return [startBeat.localStartFrame, startBeat.localEndFrame];
+  }
+  const endBeat = beats.find((b) => b.visualCue === toCue);
+  if (!endBeat) {
+    const available = beats.map((b) => b.visualCue).join(', ');
+    throw new Error(`Visual cue "${toCue}" not found in act beats (available: ${available}).`);
+  }
   return [startBeat.localStartFrame, endBeat.localEndFrame];
 };
 

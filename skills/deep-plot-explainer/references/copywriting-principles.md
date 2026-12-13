@@ -40,7 +40,8 @@
 
 ```json
 {
-  "project_slug": "example-case",
+  "schema_version": "1.0",
+  "slug": "example-case",
   "canonical_work_title": "《示例作品》",
   "allowed_work_titles": ["《示例作品》", "《关联参考史料名》"],
   "whitelisted_assets": ["evidence-01.png", "portrait-a.jpg"],
@@ -50,15 +51,12 @@
   "unified_tokens": [
     {
       "canonical": "二十一年",
-      "banned_variants": ["二十年", "二十多年", "20多年"]
+      "variants": ["二十年", "二十多年", "20多年"]
     }
   ],
-  "canonical_term_replacements": [
-    {
-      "wrong": "错误头衔示例",
-      "right": "标准官方头衔示例"
-    }
-  ],
+  "canonical_term_replacements": {
+    "错误头衔示例": "标准官方头衔示例"
+  },
   "institution_qualifier_rules": [
     {
       "term": "央行",
@@ -72,10 +70,9 @@
   ],
   "tts_cache_dir": "",
   "voice": {
-    "engine": "mimo_tts",
     "voice_name": "白桦",
     "rate": 1.2,
-    "fps": 30
+    "pitch": "1.0"
   }
 }
 ```
@@ -111,7 +108,7 @@
 
 | 维度 | `narration`（送入 TTS 引擎） | `Caption[]`（屏幕 `SubtitleOverlay` 展示） |
 | :--- | :--- | :--- |
-| **年份** | 一律逐字汉字：`一九九五年`、`二零零零年`（禁止 `\d+` 阿拉伯数字，也禁止 `两千年`/`一千九百九十五` 基数读法） | 自动映射为清晰阿拉伯数字：`1995年`、`2000年` |
+| **年份** | 一律逐字汉字：`一九九五年`、`二零零零年`（禁止 `\d+` 阿拉伯数字，也禁止 `两千年`/`两千零一年` 等口语千位年；`两千多年`/`一千年前` 等时长表述允许） | 自动映射为清晰阿拉伯数字：`1995年`、`2000年` |
 | **日期与百分比** | 纯汉字口播：`十月三十日`、`百分之八十七点五` | **最长匹配优先**执行 `subtitle_replacements`（先于 `_YEAR_RE`！），转成 `1995年10月30日`、`87.5%` |
 | **分句切割** | 允许完整复句保持语气连贯 | 按中文标点 `(?<=[，。；！？：、—])` 切分，单行 `<= 20` 字符；`[A-Za-z0-9.%+-]+` 英文/数字不可从中间撕裂；`.strip("，。；、：")` 剥离首尾弱标点 |
 | **时间窗锚定** | 每拍真实语音时长由 `ffprobe` 测定，后接静音缓冲 `pauseAfterMs`（默认 `320ms`） | 字幕切片严格压缩在 `[startMs, startMs + audioDurationMs]` 内，绝不侵占 `pauseAfterMs`，且为剩余切片预留 `300ms` 下限余量防止末条坍缩为 `0ms` |

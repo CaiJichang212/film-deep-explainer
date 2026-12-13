@@ -10,7 +10,12 @@ import {
 } from './data/timeline.generated';
 import { LAYOUT } from './theme';
 
-const ACT_SCENE_COMPONENTS: Record<string, React.FC<{ standalone?: boolean }>> = {
+export type SceneComponentProps = {
+  readonly standalone?: boolean;
+  readonly actId?: string;
+};
+
+export const ACT_SCENE_COMPONENTS: Record<string, React.ComponentType<SceneComponentProps>> = {
   act0: Act0OpeningHook,
 };
 
@@ -22,6 +27,10 @@ const toPascalCase = (value: string): string =>
     .join('');
 
 export const RemotionRoot: React.FC = () => {
+  if (TIMELINE_ACTS.length === 0) {
+    throw new Error('TIMELINE_ACTS is empty; expected at least one act.');
+  }
+
   return (
     <>
       <Composition
@@ -51,7 +60,12 @@ export const RemotionRoot: React.FC = () => {
 
       <Folder name="Acts">
         {TIMELINE_ACTS.map((act) => {
-          const SceneComponent = ACT_SCENE_COMPONENTS[act.act] ?? Act0OpeningHook;
+          const SceneComponent = ACT_SCENE_COMPONENTS[act.act];
+          if (!SceneComponent) {
+            throw new Error(
+              `Missing scene component for act "${act.act}" in ACT_SCENE_COMPONENTS.`,
+            );
+          }
           const compId = `${toPascalCase(act.act)}-Scene`;
           return (
             <Composition
@@ -62,7 +76,7 @@ export const RemotionRoot: React.FC = () => {
               fps={TIMELINE_FPS}
               width={LAYOUT.width}
               height={LAYOUT.height}
-              defaultProps={{ standalone: true }}
+              defaultProps={{ standalone: true, actId: act.act }}
             />
           );
         })}

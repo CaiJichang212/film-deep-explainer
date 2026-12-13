@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
+import sys
+import warnings
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -20,42 +23,97 @@ PRESET_SCALES: Dict[str, str] = {
     "4k": "2",
 }
 
+
+def _env_timeout(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        val = int(raw)
+        return val if val > 0 else default
+    except ValueError:
+        return default
+
+
+TSC_TIMEOUT_S = _env_timeout("TSC_TIMEOUT_S", 120)
+FFPROBE_TIMEOUT_S = _env_timeout("FFPROBE_TIMEOUT_S", 60)
+FFMPEG_TIMEOUT_S = _env_timeout("FFMPEG_TIMEOUT_S", 120)
+REMOTION_STILL_TIMEOUT_S = _env_timeout("REMOTION_STILL_TIMEOUT_S", 180)
+REMOTION_RENDER_TIMEOUT_S = _env_timeout("REMOTION_RENDER_TIMEOUT_S", 1800)
+
 _VOL_MEAN_RE = re.compile(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB")
 _VOL_MAX_RE = re.compile(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB")
 _COMP_ID_RE = re.compile(r"<Composition\b[^>]*\bid\s*=\s*['\"]([^'\"]+)['\"]", re.DOTALL)
 _STILL_ID_RE = re.compile(r"<Still\b[^>]*\bid\s*=\s*['\"]([^'\"]+)['\"]", re.DOTALL)
+_INT_TOKEN_RE = re.compile(r"^[+-]?\d+$")
 
 
 def _extract_ts_const_json(ts_text: str, name: str) -> Any:
     m = re.search(
-        rf"export\s+const\s+{re.escape(name)}(?:\s*:[^=]+)?\s*=\s*(\[[\s\S]*?\])\s*;",
+        rf"export\s+const\s+{re.escape(name)}\b(?:\s*:[^=]+)?\s*=\s*",
         ts_text,
     )
     if not m:
         return None
-    return json.loads(m.group(1))
+    start = m.end()
+    if start >= len(ts_text) or ts_text[start] != "[":
+        return None
+    obj, _ = json.JSONDecoder().raw_decode(ts_text, start)
+    return obj
 
 
 def _load_timeline_summary(project_dir: Path) -> Dict[str, Any]:
     timeline_ts = project_dir / "src" / "data" / "timeline.generated.ts"
+    beats_json = project_dir / "content" / "narration_beats.json"
+    timeline_warnings: List[str] = []
+
     if timeline_ts.exists():
         text = timeline_ts.read_text(encoding="utf-8")
         m_fps = re.search(r"export\s+const\s+TIMELINE_FPS\s*=\s*(\d+)", text)
         m_frames = re.search(r"export\s+const\s+TOTAL_DURATION_FRAMES\s*=\s*(\d+)", text)
+        m_ms = re.search(r"export\s+const\s+TOTAL_DURATION_MS\s*=\s*(\d+)", text)
         acts = _extract_ts_const_json(text, "TIMELINE_ACTS") or []
         beats = _extract_ts_const_json(text, "TIMELINE_BEATS") or []
+        fps = int(m_fps.group(1)) if m_fps else 30
         total_frames = int(m_frames.group(1)) if m_frames else (
             acts[-1]["endFrame"] if acts else 0
         )
+        if m_ms:
+            total_ms = int(m_ms.group(1))
+        elif acts and "endMs" in acts[-1]:
+            total_ms = int(acts[-1]["endMs"])
+        elif beats and "endMs" in beats[-1]:
+            total_ms = int(beats[-1]["endMs"])
+        else:
+            total_ms = int(round(total_frames * 1000.0 / max(1, fps)))
+
+        if beats_json.exists():
+            try:
+                beats_data = json.loads(beats_json.read_text(encoding="utf-8"))
+                ts_beat_ids = [str(b.get("id", "")) for b in beats]
+                json_beat_ids = [str(b.get("id", "")) for b in (beats_data.get("beats") or [])]
+                if ts_beat_ids != json_beat_ids:
+                    warn_msg = (
+                        f"timeline.generated.ts beat IDs ({len(ts_beat_ids)} beats: {ts_beat_ids[:5]}) "
+                        f"do not match content/narration_beats.json ({len(json_beat_ids)} beats: {json_beat_ids[:5]}); "
+                        "run `plot-explainer build-audio` to regenerate timeline.generated.ts."
+                    )
+                    warnings.warn(warn_msg, UserWarning, stacklevel=2)
+                    print(f"[warning] {warn_msg}", file=sys.stderr)
+                    timeline_warnings.append(warn_msg)
+            except (OSError, json.JSONDecodeError):
+                pass
+
         return {
             "source": str(timeline_ts),
-            "fps": int(m_fps.group(1)) if m_fps else 30,
+            "fps": fps,
             "total_frames": total_frames,
+            "total_ms": total_ms,
             "acts": acts,
             "beats": beats,
+            "warnings": timeline_warnings,
         }
 
-    beats_json = project_dir / "content" / "narration_beats.json"
     if beats_json.exists():
         data = json.loads(beats_json.read_text(encoding="utf-8"))
         fps = int(data.get("fps", 30))
@@ -88,8 +146,10 @@ def _load_timeline_summary(project_dir: Path) -> Dict[str, Any]:
             "source": str(beats_json),
             "fps": fps,
             "total_frames": cursor_f,
+            "total_ms": int(round(cursor_f * 1000.0 / max(1, fps))),
             "acts": acts,
             "beats": beat_entries,
+            "warnings": timeline_warnings,
         }
 
     raise FileNotFoundError(
@@ -163,7 +223,39 @@ def sample_qa_frames(
         "per_act_frames": per_act_frames,
         "frames": sorted_frames,
         "frames_csv": ",".join(str(f) for f in sorted_frames),
+        "warnings": tl.get("warnings", []),
     }
+
+
+def parse_frames_csv(frames_csv: str) -> List[int]:
+    """Parse a comma-separated list of integer frame numbers."""
+    parts = [part.strip() for part in frames_csv.split(",") if part.strip()]
+    if not parts:
+        raise ValueError("No valid frame numbers provided in --frames")
+    parsed: List[int] = []
+    for part in parts:
+        if not _INT_TOKEN_RE.fullmatch(part):
+            raise ValueError(
+                f"Invalid frame number {part!r} in --frames CSV; expected integer frame indices."
+            )
+        parsed.append(int(part))
+    return parsed
+
+
+def validate_and_clamp_frames(frames_csv: str, total_frames: int) -> List[int]:
+    """Validate, clamp to [0, total_frames - 1], and deduplicate --frames CSV."""
+    parsed = parse_frames_csv(frames_csv)
+    max_frame = max(0, total_frames - 1)
+    clamped = [max(0, min(max_frame, f)) for f in parsed]
+    return list(dict.fromkeys(clamped))
+
+
+def _validate_frames_csv_arg(value: str) -> str:
+    try:
+        parse_frames_csv(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return value
 
 
 def _discover_root_ids(project_dir: Path) -> Tuple[str, List[str]]:
@@ -178,15 +270,23 @@ def _discover_root_ids(project_dir: Path) -> Tuple[str, List[str]]:
 
 
 def _run_preflight_gates(project_dir: Path) -> None:
+    node_modules = project_dir / "node_modules"
+    if not node_modules.is_dir():
+        raise RuntimeError(
+            f"Missing node_modules in {project_dir}; run `npm i` before running render preflight."
+        )
+
     tsc_proc = subprocess.run(
-        ["npx", "tsc", "--noEmit"],
+        ["npx", "--no-install", "tsc", "--noEmit"],
         cwd=str(project_dir),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=TSC_TIMEOUT_S,
     )
     if tsc_proc.returncode != 0:
-        detail = (tsc_proc.stdout or tsc_proc.stderr).strip()
-        raise RuntimeError(f"TypeScript check (npx tsc --noEmit) failed:\n{detail}")
+        detail = (tsc_proc.stdout or tsc_proc.stderr or "").strip()
+        raise RuntimeError(f"TypeScript check (npx --no-install tsc --noEmit) failed:\n{detail}")
 
     lint_res = lint_tsx(project_dir)
     if not lint_res["ok"]:
@@ -200,14 +300,23 @@ def render_qa(
     frames_csv: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run tsc + lint-tsx preflight, then render headless QA PNGs & CoverThumbnail stills."""
+    if frames_csv is not None:
+        parse_frames_csv(frames_csv)
+
     _run_preflight_gates(project_dir)
     resolved_out = out_dir or (project_dir / "out" / "qa-frames")
     resolved_out.mkdir(parents=True, exist_ok=True)
 
-    if frames_csv:
-        csv_str = ",".join(part.strip() for part in frames_csv.split(",") if part.strip())
+    tl_warnings: List[str] = []
+    if frames_csv is not None:
+        tl = _load_timeline_summary(project_dir)
+        tl_warnings = list(tl.get("warnings", []))
+        clamped_frames = validate_and_clamp_frames(frames_csv, int(tl["total_frames"]))
+        csv_str = ",".join(str(f) for f in clamped_frames)
     else:
-        csv_str = sample_qa_frames(project_dir, per_act=3, include_phase_edges=True)["frames_csv"]
+        qa_sample = sample_qa_frames(project_dir, per_act=3, include_phase_edges=True)
+        tl_warnings = list(qa_sample.get("warnings", []))
+        csv_str = qa_sample["frames_csv"]
 
     comp_id, still_ids = _discover_root_ids(project_dir)
     rendered_frames: List[str] = []
@@ -216,6 +325,7 @@ def render_qa(
         subprocess.run(
             [
                 "npx",
+                "--no-install",
                 "remotion",
                 "still",
                 "src/index.ts",
@@ -226,6 +336,9 @@ def render_qa(
                 "--gl=angle",
             ],
             cwd=str(project_dir),
+            encoding="utf-8",
+            errors="replace",
+            timeout=REMOTION_STILL_TIMEOUT_S,
             check=True,
         )
         rendered_frames.append(str(frame_out))
@@ -237,6 +350,7 @@ def render_qa(
             subprocess.run(
                 [
                     "npx",
+                    "--no-install",
                     "remotion",
                     "still",
                     "src/index.ts",
@@ -246,6 +360,9 @@ def render_qa(
                     "--gl=angle",
                 ],
                 cwd=str(project_dir),
+                encoding="utf-8",
+                errors="replace",
+                timeout=REMOTION_STILL_TIMEOUT_S,
                 check=True,
             )
             rendered_stills.append(str(still_out))
@@ -257,10 +374,28 @@ def render_qa(
         "frames_csv": csv_str,
         "rendered_frames": rendered_frames,
         "rendered_stills": rendered_stills,
+        "warnings": tl_warnings,
     }
 
 
-def _probe_video_streams(mp4_path: Path) -> Dict[str, Any]:
+def _parse_ffprobe_float(raw_val: Any, label: str, mp4_path: Path) -> float:
+    if raw_val is None or str(raw_val).strip() in ("", "N/A"):
+        raise RuntimeError(f"ffprobe returned {raw_val!r} for {label} in {mp4_path}")
+    try:
+        return float(raw_val)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(
+            f"ffprobe returned unparsable {label} ({raw_val!r}) for {mp4_path}"
+        ) from exc
+
+
+def _probe_video_streams(
+    mp4_path: Path,
+    *,
+    require_audio: bool = True,
+    expected_duration_ms: Optional[int] = None,
+    fps: int = 30,
+) -> Dict[str, Any]:
     raw = subprocess.check_output(
         [
             "ffprobe",
@@ -272,30 +407,68 @@ def _probe_video_streams(mp4_path: Path) -> Dict[str, Any]:
             "json",
             str(mp4_path),
         ],
-        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=FFPROBE_TIMEOUT_S,
     )
-    info = json.loads(raw)
+    try:
+        info = json.loads(raw)
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise RuntimeError(f"ffprobe returned {raw!r} for {mp4_path}: {exc}") from exc
+    if not isinstance(info, dict):
+        raise RuntimeError(f"ffprobe returned {raw!r} for {mp4_path}")
+
     streams = info.get("streams") or []
-    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
-    a_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    v_stream = next((s for s in streams if isinstance(s, dict) and s.get("codec_type") == "video"), None)
+    a_stream = next((s for s in streams if isinstance(s, dict) and s.get("codec_type") == "audio"), None)
     if not v_stream:
         raise RuntimeError(f"No video stream found in {mp4_path}")
+    if require_audio and not a_stream:
+        raise RuntimeError(f"No audio stream found in {mp4_path}")
 
-    width = int(v_stream.get("width", 0))
-    height = int(v_stream.get("height", 0))
+    try:
+        width = int(v_stream.get("width", 0))
+        height = int(v_stream.get("height", 0))
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(f"ffprobe returned invalid video dimensions for {mp4_path}: {v_stream!r}") from exc
+
     pix_fmt = str(v_stream.get("pix_fmt", ""))
     if pix_fmt != "yuv420p":
         raise RuntimeError(f"Expected yuv420p pixel format, got '{pix_fmt}' in {mp4_path}")
     if width % 2 != 0 or height % 2 != 0 or width <= 0 or height <= 0:
         raise RuntimeError(f"Video dimensions must be positive even integers, got {width}x{height}")
 
-    v_dur = float(v_stream.get("duration") or info.get("format", {}).get("duration") or 0.0)
-    a_dur = float(a_stream.get("duration") or v_dur) if a_stream else 0.0
-    av_delta = abs(v_dur - a_dur) if a_stream else 0.0
-    if a_stream and av_delta > 0.5:
-        raise RuntimeError(
-            f"A/V duration delta {av_delta:.3f}s exceeds 0.5s (video={v_dur:.3f}s, audio={a_dur:.3f}s)"
-        )
+    raw_v_dur = v_stream.get("duration")
+    if raw_v_dur is None or str(raw_v_dur).strip() in ("", "N/A"):
+        fmt = info.get("format") if isinstance(info.get("format"), dict) else {}
+        raw_v_dur = fmt.get("duration")
+    v_dur = _parse_ffprobe_float(raw_v_dur, "video duration", mp4_path)
+    if v_dur <= 0.0:
+        raise RuntimeError(f"ffprobe returned non-positive video duration {v_dur!r} for {mp4_path}")
+
+    if a_stream:
+        if "duration" in a_stream and a_stream.get("duration") is not None:
+            a_dur = _parse_ffprobe_float(a_stream.get("duration"), "audio duration", mp4_path)
+        else:
+            a_dur = v_dur
+        av_delta = abs(v_dur - a_dur)
+        if av_delta > 0.5:
+            raise RuntimeError(
+                f"A/V duration delta {av_delta:.3f}s exceeds 0.5s (video={v_dur:.3f}s, audio={a_dur:.3f}s)"
+            )
+    else:
+        a_dur = 0.0
+        av_delta = 0.0
+
+    if expected_duration_ms is not None:
+        expected_dur_s = expected_duration_ms / 1000.0
+        tolerance_s = 1.0 / max(1, fps)
+        dur_delta_s = abs(v_dur - expected_dur_s)
+        if dur_delta_s > tolerance_s:
+            raise RuntimeError(
+                f"Final MP4 video duration {v_dur:.3f}s differs from TOTAL_DURATION_MS/1000 "
+                f"({expected_dur_s:.3f}s) by {dur_delta_s:.3f}s > {tolerance_s:.3f}s"
+            )
 
     return {
         "width": width,
@@ -309,22 +482,38 @@ def _probe_video_streams(mp4_path: Path) -> Dict[str, Any]:
     }
 
 
-def _triple_qa(mp4_path: Path, frames_out_dir: Path) -> Dict[str, Any]:
-    stream_meta = _probe_video_streams(mp4_path)
+def _triple_qa(
+    mp4_path: Path,
+    frames_out_dir: Path,
+    *,
+    expected_duration_ms: Optional[int] = None,
+    fps: int = 30,
+) -> Dict[str, Any]:
+    stream_meta = _probe_video_streams(
+        mp4_path,
+        require_audio=True,
+        expected_duration_ms=expected_duration_ms,
+        fps=fps,
+    )
 
     vol_proc = subprocess.run(
         ["ffmpeg", "-hide_banner", "-i", str(mp4_path), "-af", "volumedetect", "-f", "null", "-"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=FFMPEG_TIMEOUT_S,
         check=True,
     )
-    m_mean = _VOL_MEAN_RE.search(vol_proc.stderr)
-    m_max = _VOL_MAX_RE.search(vol_proc.stderr)
-    mean_db = float(m_mean.group(1)) if m_mean else None
-    max_db = float(m_max.group(1)) if m_max else None
-    if mean_db is not None and mean_db <= -40.0:
+    vol_stderr = vol_proc.stderr or ""
+    m_mean = _VOL_MEAN_RE.search(vol_stderr)
+    m_max = _VOL_MAX_RE.search(vol_stderr)
+    if not m_mean or not m_max:
+        raise RuntimeError(f"Could not parse ffmpeg volumedetect output for {mp4_path}")
+    mean_db = float(m_mean.group(1))
+    max_db = float(m_max.group(1))
+    if mean_db <= -40.0:
         raise RuntimeError(f"Final MP4 mean_volume {mean_db} dB <= -40.0 dB")
-    if max_db is not None and max_db <= -20.0:
+    if max_db <= -20.0:
         raise RuntimeError(f"Final MP4 max_volume {max_db} dB <= -20.0 dB")
 
     frames_out_dir.mkdir(parents=True, exist_ok=True)
@@ -347,6 +536,9 @@ def _triple_qa(mp4_path: Path, frames_out_dir: Path) -> Dict[str, Any]:
                 "1",
                 str(out_png),
             ],
+            encoding="utf-8",
+            errors="replace",
+            timeout=FFMPEG_TIMEOUT_S,
             check=True,
         )
         extracted.append(str(out_png))
@@ -371,6 +563,12 @@ def render_final(
     scale = PRESET_SCALES[preset]
 
     _run_preflight_gates(project_dir)
+    tl = _load_timeline_summary(project_dir)
+    total_frames = int(tl["total_frames"])
+    if total_frames <= 0:
+        raise RuntimeError(f"Timeline has no frames (TOTAL_DURATION_FRAMES={total_frames}) in {project_dir}")
+    probe_end = min(30, total_frames - 1)
+
     comp_id, _ = _discover_root_ids(project_dir)
     manifest, _ = load_manifest(project_dir=project_dir)
     slug = str(manifest.get("slug") or project_dir.name)
@@ -382,21 +580,25 @@ def render_final(
     subprocess.run(
         [
             "npx",
+            "--no-install",
             "remotion",
             "render",
             "src/index.ts",
             comp_id,
             str(probe_mp4),
-            "--frames=0-30",
+            f"--frames=0-{probe_end}",
             "--gl=angle",
             f"--scale={scale}",
             "--codec=h264",
             "--pixel-format=yuv420p",
         ],
         cwd=str(project_dir),
+        encoding="utf-8",
+        errors="replace",
+        timeout=REMOTION_RENDER_TIMEOUT_S,
         check=True,
     )
-    probe_meta = _probe_video_streams(probe_mp4)
+    probe_meta = _probe_video_streams(probe_mp4, require_audio=False)
     if probe_only:
         return {
             "ok": True,
@@ -405,6 +607,7 @@ def render_final(
             "scale": scale,
             "probe_mp4": str(probe_mp4),
             "probe_streams": probe_meta,
+            "warnings": list(tl.get("warnings", [])),
         }
 
     final_mp4 = out_mp4 or (out_dir / f"{slug}_{preset}.mp4")
@@ -412,6 +615,7 @@ def render_final(
     subprocess.run(
         [
             "npx",
+            "--no-install",
             "remotion",
             "render",
             "src/index.ts",
@@ -423,9 +627,17 @@ def render_final(
             "--pixel-format=yuv420p",
         ],
         cwd=str(project_dir),
+        encoding="utf-8",
+        errors="replace",
+        timeout=REMOTION_RENDER_TIMEOUT_S,
         check=True,
     )
-    qa_report = _triple_qa(final_mp4, out_dir / "final-qa-frames")
+    qa_report = _triple_qa(
+        final_mp4,
+        out_dir / "final-qa-frames",
+        expected_duration_ms=int(tl["total_ms"]),
+        fps=int(tl["fps"]),
+    )
     return {
         "ok": True,
         "probe_only": False,
@@ -434,7 +646,30 @@ def render_final(
         "out_mp4": str(final_mp4),
         "probe_streams": probe_meta,
         "triple_qa": qa_report,
+        "warnings": list(tl.get("warnings", [])),
     }
+
+
+def _max_backtick_run(text: str) -> int:
+    runs = re.findall(r"`+", text)
+    return max((len(r) for r in runs), default=0)
+
+
+def _md_inline_code(text: str) -> str:
+    single_line = " ".join(text.splitlines()) if ("\n" in text or "\r" in text) else text
+    fence = "`" * (_max_backtick_run(single_line) + 1)
+    if (
+        single_line.startswith("`")
+        or single_line.endswith("`")
+        or (single_line.startswith(" ") and single_line.endswith(" ") and single_line.strip())
+    ):
+        return f"{fence} {single_line} {fence}"
+    return f"{fence}{single_line}{fence}"
+
+
+def _md_fenced_block(text: str, lang: str = "bash") -> str:
+    fence = "`" * max(3, _max_backtick_run(text) + 1)
+    return f"{fence}{lang}\n{text}\n{fence}"
 
 
 def generate_handoff(
@@ -489,6 +724,7 @@ def generate_handoff(
         "handoff_dir": str(handoff_dir),
     }
 
+    resolved_cmd = next_cmd or "plot-explainer render-qa --project ."
     ctx_md = (
         f"# 当前会话上下文 ({today_str})\n\n"
         f"- **项目目录**: `{project_dir}`\n"
@@ -498,7 +734,7 @@ def generate_handoff(
         f"- **分镜数 / 帧数**: {beats_count} beats / {total_frames} frames @ {fps}fps\n"
         f"- **白名单素材数**: {len(whitelisted)}\n"
         f"- **TSX 静态检查错误**: {lint_errors}\n"
-        f"- **下一步命令**: `{next_cmd or 'plot-explainer render-qa --project .'}`\n"
+        f"- **下一步命令**: {_md_inline_code(resolved_cmd)}\n"
     )
 
     report_md = (
@@ -512,9 +748,7 @@ def generate_handoff(
         f"- 阶段: {phase}\n"
         f"- 状态文件: `run_state.json`\n\n"
         f"## 3. 下一会话直接执行\n\n"
-        f"```bash\n"
-        f"{next_cmd or 'plot-explainer render-qa --project .'}\n"
-        f"```\n"
+        f"{_md_fenced_block(resolved_cmd, lang='bash')}\n"
     )
 
     ctx_path = handoff_dir / "当前会话上下文.md"
@@ -555,7 +789,12 @@ def register_subparsers(subparsers: argparse._SubParsersAction[argparse.Argument
     )
     p_rq.add_argument("--project", required=True, help="Project directory")
     p_rq.add_argument("--out", default=None, help="Output directory (default: out/qa-frames)")
-    p_rq.add_argument("--frames", default=None, help="Comma-separated frame numbers")
+    p_rq.add_argument(
+        "--frames",
+        default=None,
+        type=_validate_frames_csv_arg,
+        help="Comma-separated frame numbers",
+    )
     p_rq.add_argument("--json", action="store_true", help="Output JSON result")
 
     p_rf = subparsers.add_parser(

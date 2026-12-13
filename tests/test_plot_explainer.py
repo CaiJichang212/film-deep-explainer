@@ -492,6 +492,8 @@ class TsxLinterAndScaffoldTests(unittest.TestCase):
                 "export const WHITELIST_ASSETS = ['ok.png'] as const;\n",
                 encoding="utf-8",
             )
+            (project / "public" / "assets").mkdir(parents=True, exist_ok=True)
+            (project / "public" / "assets" / "ok.png").write_bytes(b"png")
             (project / "src" / "Root.tsx").write_text(
                 (
                     "import React from 'react';\n"

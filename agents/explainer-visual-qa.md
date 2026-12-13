@@ -20,7 +20,7 @@ tools: [read_file]
 
 ### B. 关键帧与双比例封面验收（Stage 6 / Stage 7）
 1. **1920×1080 三区硬边界**：
-   - Top `ChapterProgressBar`（`0..78px`）与 Main Stage 之间无重叠，底部水印（`bottom: 10, left: 20`）未遮挡正文字卡。
+   - Top `ChapterProgressBar`（`0..78px`）与 Main Stage 之间无重叠，舞台左下角水印（`top: LAYOUT.stageBottom - 24, left: LAYOUT.stagePadX, fontSize >= 14`，严格位于 `y < 915` 舞台内）未遮挡正文字卡且未落入底部字幕区。
    - Bottom 中文 `SubtitleOverlay` 安全区（`930..1080px`）完全纯净，无任何阶段卡片、柱状图、地图或印章侵入；字幕居中、无左右裁切、关键高亮色（琥珀/亮红）正常。
 2. **排版密度与字号可读性**：
    - `SceneHeader` 标题与副标题必须单行显示（无折行撞边）；`EvidencePlate` 窄版顶栏无标题与徽章碰撞，无黑边。

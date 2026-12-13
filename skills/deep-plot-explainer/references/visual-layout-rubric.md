@@ -16,7 +16,7 @@
 |   - Size: 1824 x 825px                                           |
 |   - SceneHeader: single-line nowrap title (35px) + subtitle      |
 |   - Active Phase Body: ~730-740px vertical workspace             |
-|   - Watermark: bottom: 10, left: 20 (never top-right!)           |
+|   - Watermark: inside stage (top: LAYOUT.stageBottom - 24, left: LAYOUT.stagePadX, fontSize >= 14, y < 915; never top-right or 930..1080) |
 +------------------------------------------------------------------+  y = 915
 | (15px gap)                                                       |
 +------------------------------------------------------------------+  y = 930
@@ -57,7 +57,7 @@
 - **量化标准**（复用脚手架 `OrgChartTree.tsx`）：
   1. **顶层根节点**：居中渐变卡片（`24px` 主标题、`17px` 副标题、`1.5px` 琥珀边框）。
   2. **中层连接总线**：`<svg viewBox="0 0 820 44">` 正交树状线（中心垂线 → 水平母线 → 分色落线 + 双圆发光端点）。
-  3. **底层 3 分支卡片**：`4px` 顶边色条、`11%` 浅色背景、`13px` 英文代号、`26px` 机构名、2 行 `19px` 职责对照。
+  3. **底层 3 分支卡片**：`4px` 顶边色条、`11%` 浅色背景、`14px` 英文代号、`26px` 机构名、2 行 `19px` 职责对照。
 
 ### Rule 5: 禁止嵌套 `EvidencePlate` + 子卡密度与 `>= 23px` 正文底线
 - **反模式**：在半宽子卡内部再嵌套带标题栏的 `EvidencePlate`，导致标题截断、外框叠外框、正文被迫缩到 `<18px`。

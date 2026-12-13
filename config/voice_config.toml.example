@@ -3,23 +3,20 @@
 # Never commit real API keys!
 
 [default]
-engine = "mimo_tts"
 voice_name = "白桦"
 rate = 1.2
 pitch = "1.0"
 
 [engines.mimo_tts]
 display_name = "MiMo TTS (mimo-v2.5-tts)"
-default_voice = "白桦"
 
 [engines.mimo_tts.options]
+# Prefer setting the key in config/mimo_tts.env; if set here it is also masked by voice-config.
 api_key = ""
 api_url = "https://api.xiaomimimo.com/v1"
 model = "mimo-v2.5-tts"
-audio_format = "mp3"
 timeout = 90
 retries = 2
 
 [engines.edge_tts]
 display_name = "Microsoft Edge TTS (Offline-Keyless Fallback)"
-default_voice = "zh-CN-YunxiNeural"

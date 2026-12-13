@@ -70,7 +70,7 @@ export const StampBadge: React.FC<{
           style={{
             marginTop: 3,
             fontFamily: FONT_MONO,
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: 700,
             color: PALETTE.inkSoft,
             letterSpacing: 1.2,

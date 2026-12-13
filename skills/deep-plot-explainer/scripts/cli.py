@@ -39,10 +39,14 @@ import importlib.util
 import sys
 from typing import Dict, Optional
 
+_EMBEDDED_PLUGIN_ROOT: str = __EMBEDDED_PLUGIN_ROOT_JSON__
 _BUNDLED_MODULES: Dict[str, str] = __MODULES_JSON__
 
 
 class _BundledFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    _embedded_plugin_root = _EMBEDDED_PLUGIN_ROOT
+    _bundled_modules = _BUNDLED_MODULES
+
     def find_spec(self, fullname: str, path: Optional[object], target: Optional[object] = None):
         if fullname in _BUNDLED_MODULES:
             return importlib.util.spec_from_loader(fullname, self)
@@ -74,7 +78,17 @@ def emit_worker_tools(project_dir: Path, output_path: Optional[Path] = None) -> 
     target = output_path or (project_dir / "_worker_tools.py")
     bundled: Dict[str, str] = {}
 
+    main_mod = sys.modules.get("__main__")
     existing_bundle = globals().get("_BUNDLED_MODULES")
+    if not (isinstance(existing_bundle, dict) and all(name in existing_bundle for name in SUBMODULE_NAMES)) and main_mod is not None:
+        existing_bundle = getattr(main_mod, "_BUNDLED_MODULES", None)
+    if not (isinstance(existing_bundle, dict) and all(name in existing_bundle for name in SUBMODULE_NAMES)):
+        for finder in sys.meta_path:
+            candidate = getattr(finder, "_bundled_modules", None)
+            if isinstance(candidate, dict) and all(name in candidate for name in SUBMODULE_NAMES):
+                existing_bundle = candidate
+                break
+
     if isinstance(existing_bundle, dict) and all(name in existing_bundle for name in SUBMODULE_NAMES):
         bundled = {name: existing_bundle[name] for name in SUBMODULE_NAMES}
     else:
@@ -84,7 +98,11 @@ def emit_worker_tools(project_dir: Path, output_path: Optional[Path] = None) -> 
                 raise FileNotFoundError(f"Missing CLI module for bundling: {mod_file}")
             bundled[name] = mod_file.read_text(encoding="utf-8")
 
+    embedded_root = str(manifest_and_assets.PLUGIN_ROOT)
     content = _WORKER_TOOLS_TEMPLATE.replace(
+        "__EMBEDDED_PLUGIN_ROOT_JSON__",
+        json.dumps(embedded_root, ensure_ascii=False),
+    ).replace(
         "__MODULES_JSON__",
         json.dumps(bundled, ensure_ascii=False),
     )
@@ -138,23 +156,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    if args.command == "emit-worker-tools":
-        project_dir = Path(args.project).resolve()
-        out = emit_worker_tools(
-            project_dir,
-            output_path=Path(args.out).resolve() if args.out else None,
-        )
-        if args.json:
-            print(json.dumps({"ok": True, "worker_tools": str(out)}, ensure_ascii=False, indent=2))
-        else:
-            print(f"[emit-worker-tools] Wrote standalone {out}")
-        return 0
-
-    handler = _DISPATCH.get(args.command)
-    if handler is None:
-        parser.print_help()
-        return 2
     try:
+        if args.command == "emit-worker-tools":
+            project_dir = Path(args.project).resolve()
+            out = emit_worker_tools(
+                project_dir,
+                output_path=Path(args.out).resolve() if args.out else None,
+            )
+            if args.json:
+                print(json.dumps({"ok": True, "worker_tools": str(out)}, ensure_ascii=False, indent=2))
+            else:
+                print(f"[emit-worker-tools] Wrote standalone {out}")
+            return 0
+
+        handler = _DISPATCH.get(args.command)
+        if handler is None:
+            parser.print_help()
+            return 2
         return handler(args)
     except Exception as exc:
         print(f"[error] {args.command}: {exc}", file=sys.stderr)

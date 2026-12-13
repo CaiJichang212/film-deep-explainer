@@ -1,14 +1,9 @@
 [project]
 name = "film-deep-explainer"
-version = "1.0.0"
+version = "1.1.0"
 description = "Standalone Antigravity plugin for Film & TV Deep Plot Explainer videos powered by Remotion 4.x and Audio-First TTS."
 requires-python = ">=3.11"
 dependencies = []
-
-[dependency-groups]
-dev = [
-    "pytest>=8.0.0",
-]
 
 [tool.uv]
 package = false

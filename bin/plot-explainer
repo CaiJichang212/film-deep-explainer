@@ -10,5 +10,16 @@ done
 SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
 PLUGIN_DIR="$(dirname "$SCRIPT_DIR")"
 
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "[plot-explainer] Error: python3 not found; Python >= 3.11 is required." >&2
+  exit 1
+fi
+
+if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+  PY_VER="$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || echo 'unknown')"
+  echo "[plot-explainer] Error: Python >= 3.11 is required (found python3 ${PY_VER} at $(command -v python3))." >&2
+  exit 1
+fi
+
 export PYTHONDONTWRITEBYTECODE=1
 exec python3 "$PLUGIN_DIR/skills/deep-plot-explainer/scripts/cli.py" "$@"

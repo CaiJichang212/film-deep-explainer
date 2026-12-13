@@ -1,6 +1,6 @@
 import React from 'react';
-import { Track } from 'remotion';
-import { Act0OpeningHook } from './components/scenes/Act0OpeningHook';
+import { Sequence, Track } from 'remotion';
+import { ACT_SCENE_COMPONENTS } from './Root';
 import { BeatAudioTracks } from './components/shared/BeatAudioTracks';
 import { ChapterProgressBar } from './components/shared/ChapterProgressBar';
 import { DossierBackdrop } from './components/shared/DossierBackdrop';
@@ -11,20 +11,34 @@ import {
   TIMELINE_CAPTIONS,
 } from './data/timeline.generated';
 
-const [act0] = TIMELINE_ACTS;
-
 export const ExplainerMaster: React.FC = () => {
+  if (TIMELINE_ACTS.length === 0) {
+    throw new Error('TIMELINE_ACTS is empty; expected at least one act.');
+  }
+
   return (
     <>
       <DossierBackdrop />
 
       <Track name="Acts">
-        <Act0OpeningHook
-          name={`01 ${act0.title}`}
-          from={act0.startFrame}
-          durationInFrames={act0.durationFrames}
-          standalone={false}
-        />
+        {TIMELINE_ACTS.map((act, idx) => {
+          const SceneComponent = ACT_SCENE_COMPONENTS[act.act];
+          if (!SceneComponent) {
+            throw new Error(
+              `Missing scene component for act "${act.act}" in ACT_SCENE_COMPONENTS.`,
+            );
+          }
+          return (
+            <Sequence
+              key={act.act}
+              name={`${String(idx + 1).padStart(2, '0')} ${act.title}`}
+              from={act.startFrame}
+              durationInFrames={act.durationFrames}
+            >
+              <SceneComponent standalone={false} actId={act.act} />
+            </Sequence>
+          );
+        })}
       </Track>
 
       <Track name="Narration">

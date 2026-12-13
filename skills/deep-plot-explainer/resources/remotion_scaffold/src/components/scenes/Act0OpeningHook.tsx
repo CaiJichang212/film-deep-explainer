@@ -9,8 +9,6 @@ import { SceneHeader } from '../shared/SceneHeader';
 import { StampBadge } from '../shared/StampBadge';
 import { StandaloneChrome } from '../shared/StandaloneChrome';
 
-const ACT0_TIMELINE = getActTimeline('act0');
-
 const Phase1HookQuestion: React.FC<{ readonly start: number; readonly end: number }> = ({
   start,
   end,
@@ -288,13 +286,17 @@ const Phase2InvestigationMap: React.FC<{ readonly start: number; readonly end: n
   );
 };
 
-const Act0Inner: React.FC<{ readonly standalone?: boolean }> = ({ standalone = false }) => {
-  const [p1Start, p1End] = getBeatRange(ACT0_TIMELINE.beats, 'hook_core_question');
-  const [p2Start, p2End] = getBeatRange(ACT0_TIMELINE.beats, 'hook_investigation_map');
+const Act0Inner: React.FC<{ readonly standalone?: boolean; readonly actId?: string }> = ({
+  standalone = false,
+  actId = 'act0',
+}) => {
+  const { beats } = useMemo(() => getActTimeline(actId), [actId]);
+  const [p1Start, p1End] = getBeatRange(beats, 'hook_core_question');
+  const [p2Start, p2End] = getBeatRange(beats, 'hook_investigation_map');
 
   return (
     <>
-      {standalone ? <StandaloneChrome actId="act0" layer="underlay" /> : null}
+      {standalone ? <StandaloneChrome actId={actId} layer="underlay" /> : null}
       <Interactive.Div
         name="Act0 Stage"
         style={{
@@ -318,7 +320,7 @@ const Act0Inner: React.FC<{ readonly standalone?: boolean }> = ({ standalone = f
           <Phase2InvestigationMap start={p2Start} end={p2End} />
         </div>
       </Interactive.Div>
-      {standalone ? <StandaloneChrome actId="act0" layer="overlay" /> : null}
+      {standalone ? <StandaloneChrome actId={actId} layer="overlay" /> : null}
     </>
   );
 };
@@ -329,5 +331,6 @@ export const Act0OpeningHook = Interactive.create({
   schema: {
     ...Interactive.backgroundSchema,
     standalone: { type: 'boolean', default: false, description: 'Standalone preview chrome' },
+    actId: { type: 'string', default: 'act0', description: 'Timeline act identifier' },
   },
 });

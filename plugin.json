@@ -1,7 +1,7 @@
 {
   "name": "film-deep-explainer",
   "displayName": "Film & TV Deep Plot Explainer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Standalone Antigravity plugin for producing deep-dive film & TV plot analysis and popular-science explainer videos with Remotion 4.x, Audio-First MiMo/Edge TTS frame locking, declarative project manifests, and deterministic TSX/caption/render QA.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

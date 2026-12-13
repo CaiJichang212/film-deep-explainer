@@ -43,10 +43,10 @@
 <a id="features"></a>
 ## ✨ Key Features
 
-- **⚡ 100% Standalone & Zero Third-Party Python Dependencies**: The `plot-explainer` CLI runs purely on Python 3.11+ stdlib plus system `ffmpeg`/`ffprobe`, shipping self-contained `config/mimo_tts.env.example` and `config/voice_config.toml.example` templates with zero external plugin coupling.
+- **⚡ 100% Standalone & Zero Third-Party Core Python Dependencies**: The `plot-explainer` CLI runs purely on Python 3.11+ stdlib plus system `ffmpeg`/`ffprobe`, shipping self-contained `config/mimo_tts.env.example` and `config/voice_config.toml.example` templates with zero external plugin coupling (optional `edge-tts` package is needed only if falling back to `edge_tts`).
 - **🎯 Declarative Cross-Layer Manifest (`content/project_manifest.json`)**: Define per-project `canonical_work_title`, `whitelisted_assets`, `forbidden_assets`, `forbidden_terms`, `unified_tokens`, and `institution_qualifier_rules` once — enforced across both narration scripts (`audit-beats`) and React TSX components (`lint-tsx`).
-- **📐 Audio-First Frame Lock & 1920x1080 3-Zone Geometry**: Synthesizes per-beat audio first, probes exact millisecond durations via `ffprobe`, generates `timeline.generated.ts`, and dynamically binds `Root.tsx` durations; protects the top `78px` progress bar, `1824x825px` main stage, and bottom `150px` subtitle zone.
-- **🔧 19-Point Error Playbook & Fast Static Linter (`lint-tsx`)**: Catches React Hooks-after-early-return crashes, `*Billion` string-concat magnitude bugs, unclamped `interpolate()`, forbidden CSS `transform`/`transition`, hardcoded `durationInFrames`, and external URL fetches in `< 0.1s`.
+- **📐 Audio-First Frame Lock & 1920x1080 3-Zone Geometry**: Synthesizes per-beat audio first, probes exact millisecond durations via `ffprobe`, generates `timeline.generated.ts`, and dynamically binds `Root.tsx` durations (`ExplainerMaster` maps `TIMELINE_ACTS` via `ACT_SCENE_COMPONENTS`); protects the top `78px` progress bar, `1824x825px` main stage, and bottom `150px` subtitle zone.
+- **🔧 19-Item Error Playbook & 16-Rule Static Linter (`lint-tsx`)**: Catches React Hooks-after-early-return crashes, `*Billion` string-concat magnitude bugs, unclamped `interpolate()`, banned CSS `transform:`/`transition:`/`@keyframes` (use separate `scale`/`translate`/`rotate` props with `output: 'perceptual-scale'` on `scale`), 3-way asset whitelist drift, hardcoded `durationInFrames`, and external URL fetches in `< 0.1s`.
 - **🚀 Quantitative Broadcast Layout & Apple Silicon Metal Export**: Includes hardened `EvidencePlate`, `OrgChartTree`, `CalloutRing`, `ScrimBackdropImg`, `BeatAudioTracks`, and dual `16:9` / `4:3` `CoverThumbnail` components; verifies `yuv420p` even dimensions via a 30-frame `ffprobe` probe before `--gl=angle` export.
 - **📦 4 Specialized Subagents & Ecosystem Composition**: Bundles `explainer-fact-analyst`, `explainer-packager`, `explainer-beat-architect`, and `explainer-visual-qa`, composing cleanly with `remotion-skills`, `douban-character-kit`, `byted-web-search`, `project-relay`, and `/swarm`.
 
@@ -73,7 +73,7 @@ Measured across a full `24,957`-frame `2K QHD` investigative explainer productio
 | Scenario / Bottleneck | Manual Unassisted Workflow | `film-deep-explainer v1.0` |
 | :--- | :--- | :--- |
 | **Apple Silicon 2K/4K Render** | CPU `swiftshader` consumes `93.4%` of render time, post-encode telemetry hangs `37s`, and fractional `--scale` risks odd `yuv420p` dimensions | Built-in `setDisableTelemetry(true)`, 30-frame `ffprobe` probe, `--gl=angle` Metal GPU preset, and `useMemo` caption precompilation (**2x-2.5x faster rasterization, zero 37s hang**) |
-| **React Hooks & Cross-Layer Sync** | Single-frame QA misses post-early-return `useMemo` phase-transition crashes and JSX terminology drift | `lint-tsx` (`<0.1s` static gate across 8 defect classes) + `sample-qa-frames --include-phase-edges` mandatory boundary checks |
+| **React Hooks & Cross-Layer Sync** | Single-frame QA misses post-early-return `useMemo` phase-transition crashes and JSX terminology drift | `lint-tsx` (`<0.1s` static gate across 16 TSX/manifest/asset rules, paired with the 19-item error playbook) + `sample-qa-frames --include-phase-edges` mandatory boundary checks |
 | **Zero-Drift Audio & TTS Safety** | Hardcoded frames drift from voiceover, Arabic years read as cardinals, and short clauses risk `0ms` trailing captions | Dual spoken-Chinese / visual-Arabic caption pipeline, `ffprobe` ms frame-locking (`<=0.015s` A/V delta), and trailing headroom reservation |
 | **Sandbox & Scaffold Reliability** | Cross-plugin `.venv` hits sandbox blocks; `npx create-video` fails on CJK paths and `npm 11 EALLOWSCRIPTS` | Pure Python 3.11+ stdlib CLI, workspace-local `_worker_tools.py`, and instant offline `.tmpl` scaffold expansion |
 
@@ -102,8 +102,8 @@ Documented in [`copywriting-principles.md`](./skills/deep-plot-explainer/referen
 ## 🚀 Quick Start
 
 ### 1. Prerequisites
-- **Python 3.11+** (pure stdlib CLI; `pytest` optional for running tests)
-- **Node.js 22+** & **npm** (Remotion 4.x and `--experimental-strip-types` verification)
+- **Python 3.11+** (pure stdlib core CLI; `bin/plot-explainer` checks version on launch; `unittest` offline test suite; optional `edge-tts` package for `edge_tts` fallback)
+- **Node.js >= 22.13** & **npm** (matches `package.json` `engines.node`; Remotion 4.x and `--experimental-strip-types` verification)
 - **FFmpeg / ffprobe** (`brew install ffmpeg`)
 
 ### 2. Installation
@@ -113,9 +113,10 @@ Documented in [`copywriting-principles.md`](./skills/deep-plot-explainer/referen
 git clone https://github.com/CaiJichang212/film-deep-explainer.git ~/plugins/film-deep-explainer
 ln -sfn ~/plugins/film-deep-explainer ~/.gemini/config/plugins/film-deep-explainer
 
-# 2) (Recommended) Symlink the short CLI launcher for single-approval prefix reuse
+# 2) (Recommended) Symlink the short CLI launcher for single-approval prefix reuse (or invoke <plugin_dir>/bin/plot-explainer directly)
 mkdir -p ~/.local/bin
 ln -sfn ~/plugins/film-deep-explainer/bin/plot-explainer ~/.local/bin/plot-explainer
+command -v plot-explainer || echo "Use ~/.gemini/config/plugins/film-deep-explainer/bin/plot-explainer"
 ```
 
 ### 3. Trigger in Antigravity
@@ -136,9 +137,12 @@ plot-explainer verify-data --project "/path/to/my-explainer"
 plot-explainer lint-packaging --title "Sample Title" --cover-text "Core Hook" --manifest "/path/to/my-explainer/content/project_manifest.json"
 plot-explainer audit-beats --project "/path/to/my-explainer" --dry-run --json
 
-# 3) Build audio timeline -> lint TSX -> render QA frames -> export 2K MP4
+# 3) Install npm deps -> build audio timeline -> lint TSX / tsc -> render QA frames -> export 2K MP4
+(cd "/path/to/my-explainer" && npm i)
 plot-explainer build-audio --project "/path/to/my-explainer" --workers 6
 plot-explainer lint-tsx --project "/path/to/my-explainer" --json
+(cd "/path/to/my-explainer" && npx --no-install tsc --noEmit)
+# render-qa auto-samples frames (per_act=3 + phase edges) when --frames is omitted; pass --frames <csv> from sample-qa-frames for custom sampling:
 plot-explainer render-qa --project "/path/to/my-explainer" --out "/path/to/my-explainer/out/qa-frames"
 plot-explainer render-final --project "/path/to/my-explainer" --preset 2k --out "/path/to/my-explainer/out/final_2k.mp4"
 ```
@@ -154,10 +158,11 @@ This plugin operates completely standalone without external plugin dependencies:
    ```bash
    cp config/mimo_tts.env.example config/mimo_tts.env
    chmod 600 config/mimo_tts.env
-   # Add your MIMO_SPEECH_API_KEY in config/mimo_tts.env
+   # Add your MIMO_TTS_API_KEY (or compatible MIMO_SPEECH_API_KEY) in config/mimo_tts.env
    ```
-2. **Customize Voice & Rate** (optional): Copy `config/voice_config.toml.example` to `config/voice_config.toml` or `~/.gemini/config/film-deep-explainer/voice_config.toml` to override `voice_name`, `rate`, or `pitch`.
-3. **Keyless Fallback**: When no MiMo API key is configured, `build-audio` automatically falls back to `edge_tts` (`zh-CN-YunxiNeural`).
+   Key precedence is `MIMO_TTS_API_KEY > MIMO_SPEECH_API_KEY` (discovery order: explicit `--mimo-env`/`MIMO_ENV_FILE` -> plugin `config/mimo_tts.env` -> plugin `config/voice_config.toml` -> `~/.gemini/config/film-deep-explainer/voice_config.toml` -> `~/.config/film-deep-explainer/mimo_tts.env` -> process env).
+2. **Customize Voice, Rate & Pitch** (optional): Copy `config/voice_config.toml.example` to `config/voice_config.toml` or `~/.gemini/config/film-deep-explainer/voice_config.toml` to override `voice_name`, `rate`, or `pitch` (supported on both `edge_tts` and `mimo_tts`). If you set `[engines.mimo_tts.options].api_key` in TOML, `voice-config` also masks it via `redact_secret`.
+3. **Edge TTS Fallback**: When no MiMo API key is configured, `build-audio` automatically falls back to `edge_tts` (`zh-CN-YunxiNeural`), which requires the optional external `edge-tts` package (`pip install edge-tts`) and network access on cache miss.
 4. **Shared Cache Compatibility (Optional)**: `build-audio --tts-cache-dir <dir>` supports standard SHA-256 `.tts_cache` layouts (`sha256(provider|voice|speed|pitch|text)` + `tts_raw_unscaled` metadata) for instant reuse across revisions.
 5. **Inspect Redacted Config**:
    ```bash
@@ -172,22 +177,22 @@ This plugin operates completely standalone without external plugin dependencies:
 <details>
 <summary><strong>Click to expand: `plot-explainer` subcommands and flags</strong></summary>
 
-| Subcommand | Key Flags | Purpose |
+| Subcommand | Key Flags & Defaults | Purpose |
 | :--- | :--- | :--- |
-| `init-project` | `--dir <dir>` `--slug <ascii>` `[--title <t>]` `[--work-title <w>]` | Expands `.tmpl` Remotion 4.x scaffold and creates project directories |
-| `init-manifest` | `--project <dir>` `[--work-title <w>]` `[--slug <ascii>]` | Writes declarative `content/project_manifest.json` |
-| `emit-worker-tools` | `--project <dir>` | Emits pure-stdlib `_worker_tools.py` for zero-approval sandbox checks |
-| `voice-config` | `[--project <dir>]` `[--mimo-env <path>]` `[--json]` | Resolves standalone TTS config and outputs redacted summary |
-| `prep-assets` | `--project <dir>` `[--recipe <json>]` `[--register-only <names...>]` | Backs up originals, crops/enhances via FFmpeg, checks `>=500px` via `struct`, updates whitelist |
-| `verify-data` | `--project <dir>` `[--file <ts_path>]` | Bans `*Billion`/`*Million` keys and checks `TOTALS` via `node --experimental-strip-types` |
+| `init-project` | `--dir\|--project <dir>` `--slug <ascii>` `[--title <t>]` `[--work-title <w>]` `[--force]` `[--force-all]` | Expands `.tmpl` Remotion 4.x scaffold; `--force` skips `content/` & `src/components/scenes/` unless `--force-all` |
+| `init-manifest` | `--project <dir>` `[--work-title <w>]` `[--slug <ascii>]` `[--force]` | Writes declarative `content/project_manifest.json` |
+| `emit-worker-tools` | `--project <dir>` `[--out <path>]` `[--json]` | Emits pure-stdlib `_worker_tools.py` with embedded plugin root (default `<project>/_worker_tools.py`) |
+| `voice-config` | `[--project <dir>]` `[--mimo-env <path>]` `[--json]` | Resolves standalone TTS config and outputs redacted summary (masks both `.env` & TOML `api_key`) |
+| `prep-assets` | `--project <dir>` `[--recipe <json>]` `[--register-only <names...>]` `[--contact-sheet]` `[--json]` | Backs up originals, crops/enhances via FFmpeg, checks `>=500px` via `struct`, updates whitelist |
+| `verify-data` | `--project <dir>` `[--file <ts_path>]` `[--strict]` `[--json]` | Bans `*Billion`/`*Million` keys and checks `TOTALS` via `node --experimental-strip-types` (`--strict` fails if no data files) |
 | `lint-packaging` | `--title <t>` `--cover-text <c>` `[--manifest <p>]` `[--json]` | Enforces title `<=40` chars, 15-char hook, cover `<=15` chars, `<=45%` overlap |
-| `audit-beats` | `--project <dir>` `[--beats <p>]` `[--manifest <p>]` `[--dry-run]` `[--json]` | Enforces manifest redlines, TTS digit rules, asset whitelist, and runtime estimate |
-| `build-audio` | `--project <dir>` `[--beats <p>]` `[--tts-cache-dir <d>]` `[--workers 6]` `[--dry-run]` | Synthesizes audio, probes durations via `ffprobe`, checks loudness, emits `timeline.generated.ts` |
-| `lint-tsx` | `--project <dir>` `[--manifest <p>]` `[--json]` | Scans Hooks ordering, manifest redlines, unit concat bugs, hardcoded frames, external URLs |
-| `sample-qa-frames` | `--project <dir>` `[--per-act 3]` `[--include-phase-edges]` | Samples phase boundary and 55% active-caption QA frames |
-| `render-qa` | `--project <dir>` `[--out <dir>]` `[--frames <csv>]` | Runs `tsc` + `lint-tsx` then renders keyframe PNGs and `CoverThumbnail` stills |
-| `render-final` | `--project <dir>` `[--preset 1080p\|2k\|4k]` `[--out <mp4>]` `[--probe-only]` | Runs 30-frame `ffprobe` check, `--gl=angle` render, and A/V + loudness post-QA |
-| `handoff` | `--project <dir>` `[--phase <p>]` `[--next-cmd <c>]` | Generates anti-bias `交接报告-YYYY-MM-DD/` documents and `run_state.json` |
+| `audit-beats` | `--project <dir>` `[--beats <p>]` `[--manifest <p>]` `[--dry-run]` `[--json]` | Enforces manifest redlines, TTS digit rules, asset whitelist, and runtime estimate (`--dry-run` is compat no-op) |
+| `build-audio` | `--project <dir>` `[--beats <p>]` `[--tts-cache-dir <d>]` `[--workers 6]` `[--dry-run]` `[--json]` | Synthesizes audio, probes durations via `ffprobe`, checks loudness, emits `timeline.generated.ts` |
+| `lint-tsx` | `--project <dir>` `[--manifest <p>]` `[--json]` | Scans 16 rules (Hooks ordering, manifest redlines, 3-way whitelist, CSS animation props, hardcoded frames, etc.) |
+| `sample-qa-frames` | `--project <dir>` `[--per-act 3]` `[--include-phase-edges]` `[--json]` | Samples phase boundary and 55% active-caption QA frames (default `per_act=3`) |
+| `render-qa` | `--project <dir>` `[--out out/qa-frames]` `[--frames <csv>]` `[--json]` | Checks `node_modules` + runs `tsc` + `lint-tsx`, then renders keyframe PNGs and `CoverThumbnail` stills (auto-samples if `--frames` omitted) |
+| `render-final` | `--project <dir>` `[--preset 1080p\|2k\|4k]` `[--out <mp4>]` `[--probe-only]` `[--json]` | Default `preset=1080p`; runs 30-frame `ffprobe` check, `--gl=angle` render, and A/V + loudness post-QA |
+| `handoff` | `--project <dir>` `[--phase "阶段交接"]` `[--next-cmd ""]` `[--json]` | Generates anti-bias `交接报告-YYYY-MM-DD/` documents and `run_state.json` |
 
 </details>
 
@@ -206,12 +211,12 @@ film-deep-explainer/
 ├── LICENSE                             # MIT License
 ├── README.md / README_EN.md            # Bilingual documentation
 ├── assets/logo.svg                     # 256x256 vector logo
-├── bin/plot-explainer                  # CLI symlink launcher
+├── bin/plot-explainer                  # Symlink-safe bash CLI launcher (checks Python >= 3.11)
 ├── config/
 │   ├── mimo_tts.env.example            # Standalone MiMo TTS env template
-│   └── voice_config.toml.example       # Standalone voice & rate template
+│   └── voice_config.toml.example       # Standalone voice, rate & pitch template
 ├── rules/AGENTS.md                     # Always-on compact rules (no frontmatter, <8 KB)
-├── agents/                             # 4 specialized Antigravity subagents
+├── agents/                             # 4 specialized Antigravity subagents (name/description/subagent/mainAgent/tools frontmatter)
 │   ├── explainer-fact-analyst.md
 │   ├── explainer-packager.md
 │   ├── explainer-beat-architect.md
@@ -225,8 +230,10 @@ film-deep-explainer/
 │   │   └── remotion-patterns.md        # Connected-Scenes / Hooks / GeoJSON / Metal render
 │   ├── scripts/                        # Pure-stdlib CLI modules
 │   └── resources/remotion_scaffold/    # Standalone Remotion 4.x scaffold (.tmpl + shared TSX)
-└── tests/                              # Offline deterministic pytest suite
+└── tests/                              # Offline deterministic unittest suite (76 tests)
 ```
+
+> **Agent Frontmatter Note**: Each `agents/*.md` file defines `name`, `description`, `subagent: true`, `mainAgent: false`, and `tools` (using native tool names `read_file`, `write_file`, `edit_file`, `run_command`, `search_web`). Note that `subagent`, `mainAgent`, and `tools` are convention-based keys assumed for Antigravity subagent loading.
 
 </details>
 
@@ -237,7 +244,7 @@ film-deep-explainer/
 
 | Version | Milestones |
 | :--- | :--- |
-| **`v1.0`** | **Initial Official Release (`v1.0.0`)**: 7-stage SOP, 14-subcommand pure-stdlib `plot-explainer` CLI, declarative `project_manifest.json` cross-layer gate, 26-file hardened Remotion 4.x 3-zone scaffold, 11 universal explainer principles, 4 specialized subagents, and 12 offline regression tests. |
+| **`v1.0`** | **Initial Official Release (`v1.0.0`)**: 7-stage SOP, 14-subcommand pure-stdlib `plot-explainer` CLI, declarative `project_manifest.json` cross-layer gate (`lint-tsx` 16 rules), 26-file hardened Remotion 4.x 3-zone scaffold, 11 universal explainer principles, 4 specialized subagents, and 76 offline deterministic `unittest` tests. |
 
 ---
 
