@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="slateBg" x1="26" y1="26" x2="230" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="60%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="amberAccent" x1="64" y1="64" x2="196" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="lensGlass" x1="118" y1="110" x2="174" y2="166" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.72"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer rounded slate badge (~10% margin) -->
+  <rect x="26" y="26" width="204" height="204" rx="44" fill="url(#slateBg)" stroke="#334155" stroke-width="4"/>
+
+  <!-- Subtle film-strip sprocket holes (left & right rails) -->
+  <rect x="38" y="60" width="10" height="16" rx="3" fill="#475569"/>
+  <rect x="38" y="92" width="10" height="16" rx="3" fill="#475569"/>
+  <rect x="38" y="124" width="10" height="16" rx="3" fill="#475569"/>
+  <rect x="38" y="156" width="10" height="16" rx="3" fill="#475569"/>
+  <rect x="208" y="60" width="10" height="16" rx="3" fill="#475569"/>
+  <rect x="208" y="92" width="10" height="16" rx="3" fill="#475569"/>
+  <rect x="208" y="124" width="10" height="16" rx="3" fill="#475569"/>
+  <rect x="208" y="156" width="10" height="16" rx="3" fill="#475569"/>
+
+  <!-- Archival dossier folder tab + body -->
+  <path d="M62 76C62 69.373 67.373 64 74 64H108L120 78H182C188.627 78 194 83.373 194 90V176C194 182.627 188.627 188 182 188H74C67.373 188 62 182.627 62 176V76Z"
+        fill="#1E293B" stroke="url(#amberAccent)" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Evidence lines inside dossier -->
+  <rect x="78" y="98" width="54" height="7" rx="3.5" fill="#F8FAFC" fill-opacity="0.88"/>
+  <rect x="78" y="116" width="40" height="6" rx="3" fill="#94A3B8" fill-opacity="0.85"/>
+  <rect x="78" y="134" width="46" height="6" rx="3" fill="#94A3B8" fill-opacity="0.72"/>
+  <rect x="78" y="156" width="32" height="12" rx="4" fill="#F59E0B" fill-opacity="0.24" stroke="#F59E0B" stroke-width="2"/>
+
+  <!-- Analytical film-lens / magnifying reticle -->
+  <circle cx="148" cy="138" r="32" fill="url(#lensGlass)" stroke="url(#amberAccent)" stroke-width="6"/>
+  <circle cx="148" cy="138" r="20" stroke="#F8FAFC" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 4"/>
+  <!-- Play / frame indicator inside lens -->
+  <path d="M142 127L160 138L142 149V127Z" fill="#FCD34D"/>
+  <!-- Lens handle -->
+  <path d="M171 161L192 182" stroke="url(#amberAccent)" stroke-width="9" stroke-linecap="round"/>
+</svg>

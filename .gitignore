@@ -1,0 +1,46 @@
+# Local secrets & runtime credentials (never commit or publish)
+config/mimo_tts.env
+config/voice_config.toml
+config/*.local.*
+*.env
+.env*
+!config/*.example
+!.env.example
+*.pem
+*.key
+
+# Python & testing artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+_worker_tools.py
+
+# Node / Remotion / local media outputs
+node_modules/
+.tts_cache/
+out/
+*.mp4
+*.mov
+*.wav
+*.mp3
+
+# OS / IDE / Agent artifacts
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+.idea/
+.vscode/
+.claude/
+*.swp
+*~

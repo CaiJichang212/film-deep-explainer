@@ -1,0 +1,14 @@
+{
+  "name": "film-deep-explainer",
+  "displayName": "Film & TV Deep Plot Explainer",
+  "version": "1.0.0",
+  "description": "Standalone Antigravity plugin for producing deep-dive film & TV plot analysis and popular-science explainer videos with Remotion 4.x, Audio-First MiMo/Edge TTS frame locking, declarative project manifests, and deterministic TSX/caption/render QA.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "为这部影视作品建立独立深度解析视频工程，先完成剧情考据、打包标题与封面校验后再生成分镜脚本",
+    "配置独立语音合成（MiMo TTS / Edge TTS）并运行音频优先时间轴与双层字幕构建",
+    "对当前 Remotion 视频工程执行 TSX 静态规范检查、关键帧视觉抽检并 Probe 后导出成片"
+  ],
+  "author": "CaiJichang212",
+  "repository": "https://github.com/CaiJichang212/film-deep-explainer"
+}
